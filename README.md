@@ -1,4 +1,8 @@
-# sample-kafka-observer
+<p align="center">
+  <img src="icon.svg" width="128" height="128" alt="sample-kafka-observer — three ISR replicas in a closed quorum, one observer outside it, promotable in seconds"/>
+</p>
+
+<h1 align="center">sample-kafka-observer</h1>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%208%20legs-success)](.github/workflows/build-verify.yml)

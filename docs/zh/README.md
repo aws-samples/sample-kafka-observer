@@ -1,4 +1,8 @@
-# sample-kafka-observer（中文版）
+<p align="center">
+  <img src="../../icon.svg" width="128" height="128" alt="sample-kafka-observer —— 三个 ISR 副本构成闭合仲裁环，一个 observer 位于环外，可秒级晋升"/>
+</p>
+
+<h1 align="center">sample-kafka-observer（中文版）</h1>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](../../LICENSE)
 [![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%207%20Kafka%20versions-success)](../../.github/workflows/build-verify.yml)
