@@ -5,3 +5,16 @@ __pycache__/
 .DS_Store
 kafka-src/
 build/
+
+# 微信公众号文章草稿 — 绝不推送到任何 repo
+*公众号*.md
+*wechat*.md
+weixin-*.md
+
+# secrets — never commit
+.env*
+*credentials*
+*secrets*
+
+# local tooling caches
+.omc/
