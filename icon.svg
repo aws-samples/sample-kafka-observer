@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kafka Observer Replicas — a closed ISR quorum of three replicas plus one observer outside it, fully synced and promotable">
-  <title>sample-kafka-observer — three ISR replicas, one observer outside the ISR, promotable in seconds</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kafka Observer Replicas — one leader fanning out in parallel to two ISR followers inside the ISR boundary and one observer outside it, promotable in seconds">
+  <title>sample-kafka-observer — a single leader replicates in parallel to 2 ISR followers and 1 observer outside the ISR</title>
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#1e2a3d"/>
@@ -9,47 +9,64 @@
 
   <rect width="512" height="512" rx="96" fill="url(#bg)"/>
 
-  <!-- ISR quorum: closed ring. acks=all waits here; HW = min(LEO of ISR); leaders come from here. -->
-  <circle cx="186" cy="280" r="96" fill="none" stroke="#30d158" stroke-width="10" opacity="0.42"/>
-
-  <!-- Commit sweep: a 60-degree arc orbiting the ring = high-watermark advancing on ISR members only -->
-  <circle cx="186" cy="280" r="96" fill="none" stroke="#30d158" stroke-width="10"
-          stroke-linecap="round" stroke-dasharray="100 504" opacity="0.9">
-    <animateTransform attributeName="transform" type="rotate"
-                      from="0 186 280" to="360 186 280" dur="3.2s" repeatCount="indefinite"/>
+  <!-- ISR boundary: an enclosure, not a path. Membership, not data flow.
+       acks=all waits for what is inside; HW = min(LEO of ISR); leaders come from inside.
+       It pulses as each replicated batch lands = the high-watermark advancing on ISR members. -->
+  <circle cx="200" cy="258" r="135" fill="rgba(48,209,88,0.05)" stroke="#30d158" stroke-width="8" opacity="0.42">
+    <animate attributeName="opacity" dur="1.4s" repeatCount="indefinite"
+             values="0.42;0.42;0.66;0.44" keyTimes="0;0.80;0.94;1"/>
   </circle>
 
-  <!-- Leader (AWS orange, top of the ring) -->
-  <circle cx="186" cy="184" r="26" fill="#ff9900"/>
-  <!-- Two ISR followers -->
-  <circle cx="269" cy="328" r="26" fill="#30d158"/>
-  <circle cx="103" cy="328" r="26" fill="#30d158"/>
+  <!-- Leader — the single source of truth, at the centre of the ISR -->
+  <circle cx="200" cy="258" r="27" fill="#ff9900"/>
 
-  <!-- Replication path to the observer: marching ants = the native follower fetch protocol -->
-  <line x1="288" y1="280" x2="354" y2="280" stroke="#bf5af2" stroke-width="7"
-        stroke-linecap="round" stroke-dasharray="12 10" opacity="0.8">
-    <animate attributeName="stroke-dashoffset" from="22" to="0" dur="0.75s" repeatCount="indefinite"/>
+  <!-- Two ISR followers, inside the boundary -->
+  <circle cx="111" cy="191" r="19" fill="#30d158"/>
+  <circle cx="111" cy="325" r="19" fill="#30d158"/>
+
+  <!-- Three independent replication paths, all radiating from the leader.
+       No follower ever replicates from another follower. -->
+  <line x1="172" y1="237" x2="132" y2="207" stroke="#30d158" stroke-width="7"
+        stroke-linecap="round" stroke-dasharray="10 8" opacity="0.8">
+    <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.7s" repeatCount="indefinite"/>
+  </line>
+  <line x1="172" y1="279" x2="132" y2="309" stroke="#30d158" stroke-width="7"
+        stroke-linecap="round" stroke-dasharray="10 8" opacity="0.8">
+    <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.7s" repeatCount="indefinite"/>
+  </line>
+  <!-- The observer's path crosses the ISR boundary: the log flows out, membership does not. -->
+  <line x1="235" y1="258" x2="360" y2="258" stroke="#bf5af2" stroke-width="7"
+        stroke-linecap="round" stroke-dasharray="10 8" opacity="0.8">
+    <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.7s" repeatCount="indefinite"/>
   </line>
 
-  <!-- Log batches travelling to the observer, byte-identical -->
-  <circle r="7" fill="#e6d5ff">
-    <animateMotion dur="1.5s" repeatCount="indefinite" path="M288,280 L354,280"/>
+  <!-- One batch per replica, leaving the leader together and landing together:
+       parallel fan-out. The observer's leg is longer because it sits in a remote AZ. -->
+  <circle r="8" fill="#d8f5df">
+    <animateMotion dur="1.4s" repeatCount="indefinite" path="M172,237 L132,207"/>
   </circle>
-  <circle r="7" fill="#e6d5ff" opacity="0.55">
-    <animateMotion dur="1.5s" begin="0.75s" repeatCount="indefinite" path="M288,280 L354,280"/>
+  <circle r="8" fill="#d8f5df">
+    <animateMotion dur="1.4s" repeatCount="indefinite" path="M172,279 L132,309"/>
+  </circle>
+  <circle r="8" fill="#e6d5ff">
+    <animateMotion dur="1.4s" repeatCount="indefinite" path="M235,258 L360,258"/>
   </circle>
 
-  <!-- Observer boundary: dashed and orbiting = outside the ISR, standing by -->
-  <circle cx="400" cy="280" r="40" fill="none" stroke="#bf5af2" stroke-width="6"
-          stroke-dasharray="14 11.1" opacity="0.85">
+  <!-- Observer boundary: dashed and orbiting = fully synced, but outside the ISR.
+       On promotion it closes into a solid ring — now a full member. -->
+  <circle cx="408" cy="258" r="39" fill="none" stroke="#bf5af2" stroke-width="6"
+          stroke-dasharray="14 10.9" opacity="0.85">
     <animateTransform attributeName="transform" type="rotate"
-                      from="0 400 280" to="360 400 280" dur="14s" repeatCount="indefinite"/>
+                      from="0 408 258" to="360 408 258" dur="14s" repeatCount="indefinite"/>
     <animate attributeName="stroke" dur="7s" repeatCount="indefinite"
              values="#bf5af2;#bf5af2;#30d158;#30d158;#bf5af2" keyTimes="0;0.74;0.80;0.90;1"/>
+    <animate attributeName="stroke-dasharray" dur="7s" repeatCount="indefinite"
+             values="14 10.9;14 10.9;245 0.1;245 0.1;14 10.9" keyTimes="0;0.74;0.80;0.90;1"/>
   </circle>
 
-  <!-- The observer itself. Every 7s it flashes green: promote = delete its id from observer.ids. -->
-  <circle cx="400" cy="280" r="26" fill="#bf5af2">
+  <!-- The observer. Every 7s it flashes green: promote = delete its id from observer.ids,
+       native ISR expansion pulls it in — 10 s, zero restart, zero data movement. -->
+  <circle cx="408" cy="258" r="26" fill="#bf5af2">
     <animate attributeName="fill" dur="7s" repeatCount="indefinite"
              values="#bf5af2;#bf5af2;#30d158;#30d158;#bf5af2" keyTimes="0;0.74;0.80;0.90;1"/>
     <animate attributeName="r" dur="7s" repeatCount="indefinite"
