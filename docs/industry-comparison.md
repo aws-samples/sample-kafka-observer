@@ -39,8 +39,8 @@ Same core semantics — a replica that fully syncs, never joins the ISR, never d
 |---|---|---|
 | Distribution | commercial product (Confluent Platform ≥ 5.4) | Apache-2.0 source patches (~60–115 lines) |
 | Placement config | topic-level `confluent.placement.constraints` JSON | broker-local `observer.ids` file (topic-level config on the [roadmap](../ROADMAP.md)) |
-| Promotion | `observerPromotionPolicy` (automatic options) | deliberately **manual** by default — deterministic operation for financial workloads; opt-in automation is a v0.7 roadmap item |
-| Observability | `kafka-replica-status.sh`, dedicated metrics | v0.7 roadmap ([design](monitoring-alerting.md)); today: `kafka-topics.sh --describe` + log lines |
+| Promotion | `observerPromotionPolicy` (automatic options) | deliberately **manual** by default — deterministic operation for financial workloads; **opt-in automation shipped in v0.7** (`under-min-isr` watchdog, real-machine verified: kill → promote 12 s, recover → demote 31 s) ([design](auto-promotion.md)) |
+| Observability | `kafka-replica-status.sh`, dedicated metrics | **7 JMX gauges + structured audit log shipped in v0.7** — broker and per-partition `ObserversInIsrCount` / `ObserverCaughtUpCount` / `ObserverLagMessages`, parity with `kafka-replica-status.sh`'s isObserver/isCaughtUp/lag fields ([guide](monitoring-alerting.md)) |
 | Support | vendor-supported | community / self-supported reference |
 
 If you want the capability with a support contract, buy Confluent MRC. If you need it on open-source Apache Kafka today (upstream KIP-929 is an empty placeholder), this repo is a minimal, auditable implementation of the same mechanism.

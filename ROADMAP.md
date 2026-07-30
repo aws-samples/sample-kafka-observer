@@ -2,6 +2,18 @@
 
 Versioning starts at v0.3 to reflect the three POC iterations that produced the current design. Nothing before v1.0 carries API-stability guarantees.
 
+## v0.8 — full version matrix (Kafka 2.7 → 4.3) ✅ SHIPPED (2026-07-23)
+
+Verified the hard way — **20 builds (13 ZooKeeper + 7 KRaft) each compiled, deployed, and taken through the complete S1–S8 failure suite on real EC2** (Tokyo, Graviton `m7g`), all green. One raw evidence file per build: 16 in `evidence/version-matrix/` plus 4 in `evidence/old-versions-real-machine/`. Raw evidence per build in `evidence/version-matrix/` and `evidence/old-versions-real-machine/`; full write-up in `docs/version-matrix.md`.
+
+- **Support range extended from "3.6–4.1" to the entire 2.7 → 4.3 line.** Per-version re-anchored patches under `patches/` (ZK: 2.7.2, 2.8.1/2.8.2, 3.0.2, 3.1.2, 3.2.3, 3.3.2, 3.4.1, 3.5.2, 3.6.2, 3.7.2, 3.8.1, 3.9.2; KRaft: 3.7.2, 3.8.1, 3.9.2, 4.0.2, 4.1.2, 4.2.1, 4.3.1).
+- **Documented support floor = Kafka 2.7, with the structural reason**: the core gate `canAddReplicaToIsr` arrived with KIP-497 (AlterIsr) in 2.7; real-machine probing confirmed 2.4/2.5/2.6 lack the method entirely (leader-writes-ZK model), so they are structurally incompatible rather than merely un-adapted.
+- **Per-version patch families explained**: the 5 hook points are semantically identical across every version — only line numbers/context drift — so each source-structure generation gets its own re-anchored patch (within a minor line the patch is reused verbatim, e.g. 2.8.1 and 2.8.2 are byte-identical).
+- **Scenario harnesses shipped**: `tools/zk-scenario-test.sh` and `tools/kraft-scenario-test.sh` run the S1–S8 suite unattended.
+- **Tunable timing documented**: `replica.lag.time.max.ms`, `observer.ids` cache TTL, isr-expiration period, auto-promoter scan interval — with the measured effect of each.
+
+Carried over to v1.0: topic-level observer config; multi-day soak observation of auto-promoter daemon mode.
+
 ## v0.6 — Kafka 4.0 / 4.1 support ✅ SHIPPED (2026-07-20)
 
 All verified on real EC2 clusters (Tokyo, 3 controller-only + 3 broker nodes) — see `evidence/kafka40_port_evidence.md` and `evidence/elr_verification_evidence.md`:
@@ -16,11 +28,12 @@ All verified on real EC2 clusters (Tokyo, 3 controller-only + 3 broker nodes) �
 
 Carried over to v0.7 (not blocking): none of the 4.0/4.1 items — the runtime ELR tests originally slated as "pending" were completed in this cycle.
 
-## v0.8 / v1.0 — outlook
+## v0.9 / v1.0 — outlook
 
 - **Topic-level observer config** (`observer.replicas`, prototyped in v0.2) or a metadata-log-propagated marker as the file-distribution successor — removes the multi-node file-consistency burden entirely
 - **Upstream KIP tracking**: KIP-966 (ELR) as the official "ISR membership ≠ election eligibility" beachhead; contribute learnings if a real observer KIP ever opens (KIP-929 remains a zero-length placeholder as of 2026-07)
 - **Long-running soak test**: multi-day sustained-traffic run with periodic fault injection — auto-promoter daemon mode (`-i 10`) cooldown/anti-flap behavior under repeated cycles is the main unproven area (v0.7 verified single-scan-driven cycles only)
+- **Version-matrix maintenance**: keep the 2.7 → 4.3 matrix current as upstream cuts new releases; the weekly CI drift sentinel is the trigger for cutting a new patch directory
 - v1.0 gate: API/file-format stability guarantees, at least one external production adoption report
 
 ## v0.7 — operability ✅ SHIPPED (2026-07-20)

@@ -5,8 +5,8 @@
 <h1 align="center">sample-kafka-observer</h1>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%208%20legs-success)](.github/workflows/build-verify.yml)
-[![Version](https://img.shields.io/badge/release-v0.7.0-informational)](CHANGELOG.md)
+[![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%207%20legs-success)](.github/workflows/build-verify.yml)
+[![Version](https://img.shields.io/badge/release-v0.8.0-informational)](CHANGELOG.md)
 [![Kafka](https://img.shields.io/badge/Kafka-2.7%20%E2%80%93%204.3%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](docs/version-matrix.md)
 [![Matrix](https://img.shields.io/badge/S1%E2%80%93S8%20matrix-20%20builds%20%C2%B7%20all%20green-30a14e)](docs/version-matrix.md)
 
@@ -234,7 +234,7 @@ KIP-966 relationship, why not wait for upstream, differences from Confluent MRC,
 
 ## Project status & versioning
 
-Current release: **v0.7** (operability: JMX metrics, structured audit log, opt-in auto-promotion — all real-machine verified; core support unchanged: ZK 3.6–3.9 + KRaft 3.7.1 / 4.0.0 / 4.1.0, ELR compatibility verified). Roadmap to v0.8+ (topic-level config, upstream KIP tracking, long-soak testing) in [ROADMAP.md](ROADMAP.md). Change history: [CHANGELOG.md](CHANGELOG.md). 中文版 README: [docs/zh/README.md](docs/zh/README.md).
+Current release: **v0.8** (full version matrix: **Kafka 2.7 → 4.3**, ZooKeeper + KRaft — 20 builds each compiled, deployed, and taken through the complete S1–S8 failure suite on real EC2, all green; per-version patches in [`patches/`](patches/), raw evidence in [`evidence/version-matrix/`](evidence/version-matrix/)). Operability from v0.7 — JMX metrics, structured audit log, opt-in auto-promotion — carries forward unchanged. Roadmap to v1.0 (topic-level config, upstream KIP tracking, long-soak testing) in [ROADMAP.md](ROADMAP.md). Change history: [CHANGELOG.md](CHANGELOG.md). 中文版 README: [docs/zh/README.md](docs/zh/README.md).
 
 ## License & trademark note
 
