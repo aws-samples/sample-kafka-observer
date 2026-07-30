@@ -5,9 +5,10 @@
 <h1 align="center">sample-kafka-observer（中文版）</h1>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](../../LICENSE)
-[![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%207%20Kafka%20versions-success)](../../.github/workflows/build-verify.yml)
-[![Version](https://img.shields.io/badge/release-v0.6.0-informational)](../../CHANGELOG.md)
-[![Kafka](https://img.shields.io/badge/Kafka-3.6%20%E2%80%93%204.1%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](../multi-version.md)
+[![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%207%20legs-success)](../../.github/workflows/build-verify.yml)
+[![Version](https://img.shields.io/badge/release-v0.8.0-informational)](../../CHANGELOG.md)
+[![Kafka](https://img.shields.io/badge/Kafka-2.7%20%E2%80%93%204.3%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](../version-matrix.md)
+[![Matrix](https://img.shields.io/badge/S1%E2%80%93S8%20matrix-20%20builds%20%C2%B7%20all%20green-30a14e)](../version-matrix.md)
 
 **Apache Kafka 的 Observer/Learner 副本 —— 开源参考实现。**
 
@@ -64,11 +65,12 @@ stateDiagram-v2
 ## 快速开始
 
 ```bash
-# 1. 获取干净的 Kafka 源码（此处以 3.7.1 为例；4.0.0/4.1.0 用对应 patch 目录 —— 见 docs/multi-version.md）
+# 1. 获取干净的 Kafka 源码（此处以 3.7.1 为例；其他版本用与你确切版本匹配的
+#    patch 目录 —— 支持 2.7 → 4.3，见 docs/version-matrix.md）
 git clone --depth 1 --branch 3.7.1 https://github.com/apache/kafka.git kafka-src
 
 # 2. 应用 patch（仅 ZK：kafka-3.7.1-zk；ZK+KRaft 合并版：kafka-3.7.1-kraft；
-#    Kafka 4.x：kafka-4.0.0-kraft / kafka-4.1.0-kraft）
+#    Kafka 4.x 为 KRaft-only：kafka-4.0.2-kraft … kafka-4.3.1-kraft）
 cd kafka-src && git apply --3way ../patches/kafka-3.7.1-zk/observer.patch
 
 # 3. 编译（需要带 javac 的 JDK 17；4 vCPU 约 1–3 分钟）
@@ -89,7 +91,7 @@ kafka-topics.sh --describe --topic your_topic   # Isr 中不含 observer id
 
 两种模式都支持，observer 语义、文件格式、runbook 完全一致 —— ZK→KRaft 迁移期间能力无缝衔接。差异只在控制面不同的地方：
 
-| | ZooKeeper 模式（3.6–3.9） | KRaft 模式（3.7.1 / 4.0 / 4.1） |
+| | ZooKeeper 模式（2.7–3.9） | KRaft 模式（3.7 → 4.3） |
 |---|---|---|
 | Broker 侧 hook | `Partition.scala` × 3（晋升闸门、降级钩子、HW 闸门） | **完全相同** —— 两种模式共享同一文件；锚点代码 3.6.2 → 4.1.0 逐字一致 |
 | Controller 侧 hook | `PartitionStateMachine.scala` × 2（Scala：初始 ISR、unclean 选举） | `ObserverReplicas.java` + `ReplicationControlManager` 3 处 hook（Java，`metadata` 模块）；`LeaderAcceptor.test` **一行覆盖全部 7 个选举入口** |
@@ -111,24 +113,100 @@ kafka-topics.sh --describe --topic your_topic   # Isr 中不含 observer id
 - **场景 B —— 全部主副本挂掉**：未晋升的 observer *永不*当选（即使 unclean 选举开启也是 `Leader: none`）→ 晋升后当选 leader 并提供读写。[runbook](../runbooks/scenario-b-total-loss.md)
 - 前置检查、多 observer 布局、KRaft 专属规则：[runbooks/](../runbooks/)
 
-## 版本支持
+## 版本支持 —— 完整真机矩阵
 
-| Kafka 版本 | 模式 | 状态 |
-|---|---|---|
-| 3.7.1 | ZooKeeper | ✅ 真机集群验证（v0.3，[证据](../../evidence/observer_v3_lifecycle_evidence.md)） |
-| 3.7.1 | **KRaft** | ✅ **8 项能力矩阵全部通过**（v0.5）：初始 ISR 过滤、unclean 选举拒绝、晋升 4 s / 降级 9 s、晋升后当 leader 服务、新 topic 即时 fetch。Controller 侧 Java patch（`ObserverReplicas.java` + 3 处 RCM hook），combined 与 controller-only 两种拓扑均验证。[证据](../../evidence/kraft_controller_patch_evidence.md) |
-| 3.6.2 / 3.8.1 / 3.9.1 | ZooKeeper | ✅ canonical patch 干净 apply + 编译通过（真机，[证据](../../evidence/multiversion_apply_evidence.md)）；每周 CI 漂移哨兵 |
-| 4.0.0 | **KRaft** | ✅ **真机 6 节点集群验证**（v0.6，3 controller + 3 broker）：3.7.1 patch 的 8 个可用 hunk 仅有行号漂移即全部应用（2 个 ZK-controller hunk 弃用 —— Kafka 4.0 删除了 ZooKeeper）；能力矩阵全部通过 —— 初始 ISR 过滤、全量同步、晋升 ~4 s / follower 降级 ~12 s、晋升后 preferred 选举、unclean 选举拒绝（`Leader: none`，零数据丢失）。手动开启 ELR 后复测：observer 永不进 ELR/LastKnownElr。[移植证据](../../evidence/kafka40_port_evidence.md) · [ELR 证据](../../evidence/elr_verification_evidence.md) |
-| 4.1.0 | **KRaft** | ✅ **真机 6 节点集群验证**（v0.6）：patch 与 4.0.0 逐字节一致（仅 hunk 偏移不同），编译干净。ELR 对新建 4.1 集群**默认开启** —— 验证 observer 结构性地永不进 ELR/LastKnownElr，即使 `unclean.leader.election.enable=true` 也永不当选；ELR 成员回归时干净选主、零数据丢失。含上游 KAFKA-19522 修复（3.7.1/4.0.0 存在的 fenced last-known-leader 误选举）。[证据](../../evidence/elr_verification_evidence.md) |
+**下表每个版本都在真实 EC2 上编译、部署，并跑完完整的 S1–S8 故障场景套件**（东京
+`ap-northeast-1`，Graviton `m7g`），不只是"patch 能 apply"。每个格子都有
+[`evidence/version-matrix/`](../../evidence/version-matrix/) 里的原始证据文件支撑。
+完整矩阵说明与逐场景耗时表：[version-matrix.md](../version-matrix.md)。
 
-Patch 目录：[`patches/kafka-3.7.1-zk/`](../../patches/kafka-3.7.1-zk/)（仅 ZK）、[`patches/kafka-3.7.1-kraft/`](../../patches/kafka-3.7.1-kraft/)（**ZK+KRaft 合并** —— 一套 build 两模式通吃；部署 `core` + `storage` + `metadata` jar）、[`patches/kafka-4.0.0-kraft/`](../../patches/kafka-4.0.0-kraft/) 与 [`patches/kafka-4.1.0-kraft/`](../../patches/kafka-4.1.0-kraft/)（纯 KRaft —— 上游 4.0 已删除 ZooKeeper）。完整决策依据：[multi-version.md](../multi-version.md)。
+**支持下限是 Kafka 2.7**，这是结构性边界（KIP-497），不是打包缺失 —— 理由见下方[为什么 2.7 是最早支持的版本](#为什么-27-是最早支持的版本)。
+
+### ZooKeeper 模式（2.7 → 3.9）
+
+| Kafka | Patch | 编译 | S1–S8 真机 | 证据 |
+|---|---|---|---|---|
+| 2.7.2 | [`kafka-2.7.2-zk`](../../patches/kafka-2.7.2-zk/) | ✅ | ✅ **8/8** | [zk-2.7.2](../../evidence/old-versions-real-machine/scenario-2.7.2.txt) |
+| 2.8.1 / 2.8.2 | [`kafka-2.8.1-zk`](../../patches/kafka-2.8.1-zk/) · [`2.8.2`](../../patches/kafka-2.8.2-zk/) | ✅ | ✅ **8/8** | [2.8.1](../../evidence/old-versions-real-machine/scenario-2.8.1.txt) · [2.8.2](../../evidence/old-versions-real-machine/scenario-2.8.2.txt) |
+| 3.0.2 | [`kafka-3.0.2-zk`](../../patches/kafka-3.0.2-zk/) | ✅ | ✅ **8/8** | [zk-3.0.2](../../evidence/version-matrix/zk-3.0.2.txt) |
+| 3.1.2 | [`kafka-3.1.2-zk`](../../patches/kafka-3.1.2-zk/) | ✅ | ✅ **8/8** | [zk-3.1.2](../../evidence/version-matrix/zk-3.1.2.txt) |
+| 3.2.3 | [`kafka-3.2.3-zk`](../../patches/kafka-3.2.3-zk/) | ✅ | ✅ **8/8** | [zk-3.2.3](../../evidence/version-matrix/zk-3.2.3.txt) |
+| 3.3.2 | [`kafka-3.3.2-zk`](../../patches/kafka-3.3.2-zk/) | ✅ | ✅ **8/8** | [zk-3.3.2](../../evidence/old-versions-real-machine/scenario-3.3.2.txt) |
+| 3.4.1 | [`kafka-3.4.1-zk`](../../patches/kafka-3.4.1-zk/) | ✅ | ✅ **8/8** | [zk-3.4.1](../../evidence/version-matrix/zk-3.4.1.txt) |
+| 3.5.2 | [`kafka-3.5.2-zk`](../../patches/kafka-3.5.2-zk/) | ✅ | ✅ **8/8** | [zk-3.5.2](../../evidence/version-matrix/zk-3.5.2.txt) |
+| 3.6.2 | [`kafka-3.6.2-zk`](../../patches/kafka-3.6.2-zk/) | ✅ | ✅ **8/8** | [zk-3.6.2](../../evidence/version-matrix/zk-3.6.2.txt) |
+| 3.7.2 | [`kafka-3.7.2-zk`](../../patches/kafka-3.7.2-zk/) | ✅ | ✅ **8/8** | [zk-3.7.2](../../evidence/version-matrix/zk-3.7.2.txt) |
+| 3.8.1 | [`kafka-3.8.1-zk`](../../patches/kafka-3.8.1-zk/) | ✅ | ✅ **8/8** | [zk-3.8.1](../../evidence/version-matrix/zk-3.8.1.txt) |
+| 3.9.2 | [`kafka-3.9.2-zk`](../../patches/kafka-3.9.2-zk/) | ✅ | ✅ **8/8** | [zk-3.9.2](../../evidence/version-matrix/zk-3.9.2.txt) |
+
+### KRaft 模式（3.7 → 4.3）
+
+| Kafka | Patch | 编译 | S1–S8 真机 | 证据 |
+|---|---|---|---|---|
+| 3.7.2 | [`kafka-3.7.2-kraft`](../../patches/kafka-3.7.2-kraft/) | ✅ | ✅ **8/8** | [kraft-3.7.2](../../evidence/version-matrix/kraft-3.7.2.txt) |
+| 3.8.1 | [`kafka-3.8.1-kraft`](../../patches/kafka-3.8.1-kraft/) | ✅ | ✅ **8/8** | [kraft-3.8.1](../../evidence/version-matrix/kraft-3.8.1.txt) |
+| 3.9.2 | [`kafka-3.9.2-kraft`](../../patches/kafka-3.9.2-kraft/) | ✅ | ✅ **8/8** | [kraft-3.9.2](../../evidence/version-matrix/kraft-3.9.2.txt) |
+| 4.0.2 | [`kafka-4.0.2-kraft`](../../patches/kafka-4.0.2-kraft/) | ✅ | ✅ **8/8** | [kraft-4.0.2](../../evidence/version-matrix/kraft-4.0.2.txt) |
+| 4.1.2 | [`kafka-4.1.2-kraft`](../../patches/kafka-4.1.2-kraft/) | ✅ | ✅ **8/8** | [kraft-4.1.2](../../evidence/version-matrix/kraft-4.1.2.txt) |
+| 4.2.1 | [`kafka-4.2.1-kraft`](../../patches/kafka-4.2.1-kraft/) | ✅ | ✅ **8/8** | [kraft-4.2.1](../../evidence/version-matrix/kraft-4.2.1.txt) |
+| 4.3.1 | [`kafka-4.3.1-kraft`](../../patches/kafka-4.3.1-kraft/) | ✅ | ✅ **8/8** | [kraft-4.3.1](../../evidence/version-matrix/kraft-4.3.1.txt) |
+
+> KRaft 没有 ZooKeeper（上游 4.0 已移除），所以 4.x 仅 KRaft。3.7–3.9 **两种模式都支持** —— 按你的集群选。
+> S1–S8 套件：**S1** leader 崩溃 · **S2** ISR follower 崩溃 · **S3** observer 崩溃（逐段 md5 证明日志字节级一致）· **S4** 全主副本挂掉 → 晋升 · **S5** 滞后 observer 晋升（HW 永不回退）· **S6** `observer.ids` 节点不一致（fail-safe）· **S7** 文件损坏/权限/删除（broker 永不崩溃）· **S8** controller 故障切换。各版本耗时一致：leader 故障切换 ~9–12 s（`≈ replica.lag.time.max.ms` + 选举）、晋升 ~10.5 s、滞后追平 ~3–7 s。
+
+### 需要每个版本一个不同的 patch 吗？
+
+**是 —— 每个源码结构代际一个 patch 家族，而非一个 patch 通吃。**
+patch 是带上下文锚点的 diff，而 Kafka 源码被重构过数次（KIP-497 在 2.7 引入
+AlterIsr；4.0 删除 ZK controller；4.2 把 partition state 迁到 Java）。**5 个 hook
+点在所有版本上语义完全相同** —— 只有行号/上下文漂移 —— 所以每个版本有各自重新锚定
+的 patch，均已生成并验证于 [`patches/`](../../patches/)。同一 minor 线内 patch 逐字复用
+（例如 2.8.1 与 2.8.2 字节级一致）。**直接下载与你的确切版本匹配的 patch 目录即可。**
+
+### 可调时序（全部为默认值，均可配置）
+
+| 参数 | 默认 | 影响 | 位置 |
+|---|---|---|---|
+| `replica.lag.time.max.ms` | 10000 ms（我们用的）/ 上游 30000 | leader 故障切换时间 ≈ 此值 + 选举；同时决定降级速度 | broker 配置 |
+| `observer.ids` 缓存 TTL | 5 s（硬编码） | 编辑文件后晋升/降级的生效延迟 | `ObserverIds.scala` 的 `CacheTtlNanos` —— 改需重新编译 |
+| isr-expiration 周期 | `replica.lag.time.max.ms / 2` | 被降级的 broker 多快离开 ISR | 派生值 |
+| auto-promoter 扫描间隔 | 10 s | 无人值守晋升的自动检测延迟（S4b） | `observer-auto-promoter.sh -i` |
+
+### 为什么 2.7 是最早支持的版本
+
+patch 的核心闸门是 leader 侧方法 `canAddReplicaToIsr`。它**随 KIP-497（AlterIsr）
+在 Kafka 2.7 引入** —— 该 KIP 把 ISR 管理从"leader 直接写 ZooKeeper"改为"leader 通过
+AlterIsr API 请求 controller"。2.7 之前该方法根本不存在，patch 的中心 hook 无处可挂 ——
+这是**结构性不兼容，不是缺少适配**。真机函数探测确认：
+
+| Kafka | `canAddReplicaToIsr` | ISR 模型 | 结论 |
+|---|---|---|---|
+| 2.4.1 / 2.5.1 / 2.6.3 | ❌ 不存在 | leader 直写 ZK（旧） | **不支持** —— 无 hook 挂载点 |
+| **2.7.x** 及以后 | ✅ 存在 | AlterIsr / KRaft | ✅ 支持（已验证至 4.3） |
+
+更早的版本（≤ 2.6）需要一套根本不同的机制，不在本项目范围内。
+
+完整 hook 矩阵与逐 hunk 移植分析：[multi-version.md](../multi-version.md)。
 
 ## 运维能力
 
-围绕核心 patch 的运维工具（另见[监控告警](../monitoring-alerting.md)）：
+v0.7 交付并在活的 patched KRaft 集群上端到端验证（JMX 读数 + 故障注入）—— 原始输出见 [v07_operability_evidence.md](../../evidence/v07_operability_evidence.md)。完整监控指引：[monitoring-alerting.md](../monitoring-alerting.md)。
 
-- **晋升 / 降级脚本**：[`scripts/observer-promote.sh`](../../scripts/observer-promote.sh) / [`scripts/observer-demote.sh`](../../scripts/observer-demote.sh) —— 原子文件写入 + 前置检查。
-- **可选的自动晋升守护进程**（`under-min-isr` 策略，**默认关闭** —— 金融类负载推荐确定性的人工操作）：[`scripts/observer-auto-promoter.sh`](../../scripts/observer-auto-promoter.sh) + [systemd 单元](../../deploy/observer-auto-promoter.service)，设计与风险边界见 [auto-promotion.md](../auto-promotion.md)。
+**JMX 指标** —— 7 个 gauge，叠加在 v0.6 combined patch 之上，位于 [`patches/kafka-3.7.1-kraft-v07/`](../../patches/kafka-3.7.1-kraft-v07/)（功能 hook 与 v0.6 逐字节一致；v0.7 只增加"看"的能力，不改行为）：
+
+| MBean | 层级 | 语义（实测） |
+|---|---|---|
+| `kafka.observer:type=ObserverMetrics,name=ObserverCount` | broker | 本节点 `observer.ids` 视图的大小 —— 跨节点比对可发现文件漂移。惰性注册：不 lead 任何 partition 的 broker 上不存在 |
+| `kafka.server:type=ReplicaManager,name=ObserversInIsrCount` | broker（leader 视角） | **稳态为 0**。仅在降级过渡期（实测约 5 s 窗口）或真实闸门失效 / 文件不一致时非零 —— **告警价值最高的指标**。持续 > 0 超过 2× `replica.lag.time.max.ms` 即告警 |
+| `kafka.server:type=ReplicaManager,name=ObserverCaughtUpCount` | broker | 所 lead partition 上已追平的 observer 数（用原生 `isCaughtUp` —— 与 ISR 检查同一函数） |
+| `kafka.server:type=ReplicaManager,name=ObserverLagMessages` | broker | 所 lead partition 上 observer LEO 最大滞后之和 |
+| `kafka.cluster:type=Partition,name={ObserversInIsrCount, ObserverCaughtUpCount, ObserverLagMessages},topic=…,partition=…` | 每 partition | 同样三项的分区级视图 —— 与 Confluent `kafka-replica-status.sh` 的 isObserver / isCaughtUp / lag 字段对等 |
+
+**结构化审计日志**：每次 observer 集合变更都产生一对 WARN —— `OBSERVER AUDIT (broker)` + `OBSERVER AUDIT (controller)` —— 含 `before/after/added/removed/source/epochMs` 字段（`removed` 非空 = 晋升，`added` 非空 = 降级）。完整的 observer 集合变更史仅凭日志即可重建。
+
+**晋升 / 降级脚本**：[`scripts/observer-promote.sh`](../../scripts/observer-promote.sh) / [`scripts/observer-demote.sh`](../../scripts/observer-demote.sh) —— 原子文件写入 + 前置检查。
+
+**可选的自动晋升守护进程**（`under-min-isr` 策略，**默认关闭** —— 金融类负载推荐确定性的人工操作）：[`scripts/observer-auto-promoter.sh`](../../scripts/observer-auto-promoter.sh) + [systemd 单元](../../deploy/observer-auto-promoter.service)。已用真实故障注入端到端验证：broker kill → 检测 → 自动晋升（扫描→OK **12 s**）→ 恢复 → 自动降级（**31 s**，含 5 s 二次确认），dry-run 模式不改动任何东西。设计、风险边界与启用 SOP：[auto-promotion.md](../auto-promotion.md)。
 
 ## 项目结构
 
@@ -154,7 +232,7 @@ deploy/      systemd 单元
 
 ## 项目状态与版本
 
-当前版本：**v0.6**（ZK 3.6–3.9 + KRaft 3.7.1 / 4.0.0 / 4.1.0，ELR 兼容性已验证）。v0.7+ 路线图（metrics、自动晋升策略）见 [ROADMAP.md](../../ROADMAP.md)。变更历史：[CHANGELOG.md](../../CHANGELOG.md)。英文版 README：[README.md](../../README.md)。
+当前版本：**v0.8**（完整版本矩阵：**Kafka 2.7 → 4.3**，ZooKeeper + KRaft —— 20 个 build 逐个编译、部署，并在真实 EC2 上跑完完整 S1–S8 故障套件，全绿；逐版本 patch 见 [`patches/`](../../patches/)，原始证据见 [`evidence/version-matrix/`](../../evidence/version-matrix/)）。v0.7 的运维能力 —— JMX 指标、结构化审计日志、可选自动晋升 —— 原样延续。到 v1.0 的路线图（topic 级配置、上游 KIP 跟踪、长时间 soak 测试）见 [ROADMAP.md](../../ROADMAP.md)。变更历史：[CHANGELOG.md](../../CHANGELOG.md)。英文版 README：[README.md](../../README.md)。
 
 ## 许可与商标说明
 
