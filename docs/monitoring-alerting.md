@@ -57,7 +57,7 @@ Parity target: the information Confluent's `kafka-replica-status.sh` exposes for
 
 | Severity | Condition | Why / action |
 |---|---|---|
-| **P1** | `ObserversInIsrCount > 0` for > 5 min (v0.7) — today: describe-based invariant check finds an observer id in any `Isr` outside a change window | The core invariant is violated: an observer in ISR can drag HW and (worse) become leader-eligible. Check `observer.ids` consistency on all nodes; demote or investigate immediately. |
+| **P1** | `ObserversInIsrCount > 0` sustained longer than 2 × `replica.lag.time.max.ms` (v0.7; [why this value](faq.md#p1-alert-threshold)) — today: describe-based invariant check finds an observer id in any `Isr` outside a change window | The core invariant is violated: an observer in ISR can drag HW and (worse) become leader-eligible. Check `observer.ids` consistency on all nodes; demote or investigate immediately. |
 | **P1** | `UnderMinIsrPartitionCount > 0` | Writes are fail-stopped. This is the Scenario A promotion trigger — follow [the runbook](runbooks/scenario-a-az-loss.md). |
 | **P2** | `ObserverIds` WARN (file read failure) on any node | Fail-open path active — observers may silently promote when the cache expires differently across nodes. Restore the file. |
 | **P2** | `observer.ids` checksum differs across nodes for > 2 min | Inconsistency window should be bounded by rollout + 5 s cache; sustained drift means the distribution script failed. KRaft symptom: repeated `INELIGIBLE_REPLICA` in controller logs. |

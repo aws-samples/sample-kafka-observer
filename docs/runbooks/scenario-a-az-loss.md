@@ -47,7 +47,7 @@ kafka-topics.sh --bootstrap-server $BS --describe --topic $TOPIC   # Isr: 2,1,3
 echo "1" | sudo tee /opt/kafka/observer.ids.tmp >/dev/null
 sudo mv /opt/kafka/observer.ids.tmp /opt/kafka/observer.ids
 #    Native isr-expiration task (every replica.lag.time.max.ms/2, default 15 s) shrinks it out.
-#    Measured: ≤10–20 s.
+#    Measured: ≤20 s.
 ```
 
 **Net result**: leader never changed, offsets never truncated, **RPO = 0**.

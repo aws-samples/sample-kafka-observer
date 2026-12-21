@@ -1,13 +1,17 @@
-# Version matrix — real-machine S1–S8 across Kafka 2.7 → 4.3
+# Version matrix — real-machine S1–S8 across Kafka 2.7 → 4.4
 
 Every version below was **compiled, deployed, and taken through the complete S1–S8 failure
 scenario suite on real EC2 instances** — not "the patch applies." All runs used a single-host
-multi-process cluster on Graviton `m7g` in Tokyo (`ap-northeast-1`), 4 brokers + observer =
+multi-process cluster on Graviton `m7g` in Tokyo (`ap-northeast-1`; 4.3.2 and 4.4.0 in `us-east-1`, see the note below), 4 brokers + observer =
 broker 3, `min.insync.replicas=2`, `replica.lag.time.max.ms=10000`. Raw per-run output lives in
 [`evidence/version-matrix/`](../evidence/version-matrix/) and
 [`evidence/old-versions-real-machine/`](../evidence/old-versions-real-machine/).
 
-## Result: 20 builds, all S1–S8 green
+> The 4.3.2 and 4.4.0 runs (2026-12-16) used the same harness and topology on a Graviton `m7g.2xlarge`
+> in `us-east-1`. The cluster is single-host (localhost ports), so the region does not enter the
+> measured timings. The timing table below is generated from the raw files by `tools/gen-timing.sh`.
+
+## Result: 22 builds, all S1–S8 green
 
 ### ZooKeeper mode (JDK 11)
 
@@ -38,6 +42,8 @@ broker 3, `min.insync.replicas=2`, `replica.lag.time.max.ms=10000`. Raw per-run 
 | 4.1.2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 4.2.1 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 4.3.1 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 4.3.2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 4.4.0 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## What each scenario proves
 
@@ -52,12 +58,12 @@ broker 3, `min.insync.replicas=2`, `replica.lag.time.max.ms=10000`. Raw per-run 
 | **S7** | `observer.ids` corruption / permission / deletion | `chmod 000`, garbage content, and file deletion — the broker **never crashes**, keeps its last cached value and logs a WARN (`keeping last value Set(3)`); writes continue throughout. |
 | **S8** | Controller failover | ZK: kill the controller broker → new controller still excludes the observer. KRaft: kill a quorum member → remaining quorum takes over, observer still excluded; writes continue. |
 
-## Measured timings (consistent across all 20 builds)
+## Measured timings (consistent across all 22 builds; per-build numbers in [`timing-data.txt`](../evidence/version-matrix/timing-data.txt))
 
 | Event | Time | Driven by |
 |---|---|---|
 | S1 leader failover | ~9–12 s | ≈ `replica.lag.time.max.ms` (10 s here) + election latency |
-| S4 promotion (file edit → observer is leader) | ~10.5 s | `observer.ids` cache TTL (5 s) + unclean election |
+| S4 promotion (file edit → observer is leader) | ~10–11 s (an early single run measured 9.4 s) | `observer.ids` cache TTL (5 s) + unclean election |
 | S5 lagging-observer catch-up before ISR admission | ~3–7 s | 30k-record replay volume |
 | S8 controller failover | ZK ~7–9 s (new controller election); KRaft quorum sub-second metadata takeover | native Kafka |
 
@@ -98,7 +104,7 @@ by real-machine function probing on shallow clones:
 | Kafka | `canAddReplicaToIsr` present? | ISR management model | Supportable? |
 |---|---|---|---|
 | 2.4.1 / 2.5.1 / 2.6.3 | ❌ no | leader-writes-ZooKeeper (pre-KIP-497) | **No** — no hook site exists |
-| 2.7.x and later | ✅ yes | AlterIsr API / KRaft | **Yes** — verified through 4.3 |
+| 2.7.x and later | ✅ yes | AlterIsr API / KRaft | **Yes** — verified through 4.4 |
 
 Supporting ≤ 2.6 would require a fundamentally different mechanism (intercepting the direct-ZK ISR
 write path) and is out of scope for this project.

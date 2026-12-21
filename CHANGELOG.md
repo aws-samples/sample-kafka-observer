@@ -9,13 +9,56 @@ the current design. Nothing before v1.0 carries API-stability guarantees.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-19
+
+### Added
+
+- **Kafka 4.3.2 and 4.4.0 (KRaft), real-machine S1–S8** — `patches/kafka-4.3.2-kraft/`,
+  `patches/kafka-4.4.0-kraft/`. The 4.3.1 patch applies to both with hunk offsets only
+  (the changed lines are identical; two `ReplicationControlManager` hunks moved ~30 lines on 4.4.0).
+  Both compiled and passed all eight scenarios (2026-12-16, Graviton m7g.2xlarge, us-east-1,
+  same single-host harness). Raw output: `evidence/version-matrix/kraft-4.3.2.txt`, `kraft-4.4.0.txt`.
+  Matrix is now 22 builds (13 ZooKeeper + 9 KRaft), Kafka 2.7 → 4.4.
+- `tools/gen-timing.sh` — generates `evidence/version-matrix/timing-data.txt` from the raw
+  evidence files; `--check` exits 1 when the table is stale.
+- Docs: KIP-1279 (Cluster Mirroring) positioned in README, FAQ, industry comparison,
+  EOS semantics and ROADMAP — accepted upstream, still in development (KAFKA-20186),
+  asynchronous and without cross-cluster EOS; complementary to observers.
+
+### Changed
+
+- Version matrix and docs (English and `docs/zh/`) now state **Kafka 2.7 → 4.4**, 22 builds.
+- One wording per number across README, `docs/`, `docs/zh/` and diagrams: S4 promotion
+  (file edit → observer is leader) is **~10–11 s** (all 22 matrix builds measure 10.3–10.6 s;
+  an early single run measured 9.4 s); demotion out of ISR is **≤20 s** (was "≤10–20 s" in places).
+- Demotion in the README state diagram and capability table (English and Chinese), the
+  scenario playbook, design story, testing guide and ROADMAP now reads "measured ≤10 s,
+  upper bound ≤20 s" instead of a bare "≤10 s".
+- P1 alert on `ObserversInIsrCount` has one threshold everywhere: `> 0` sustained longer than
+  **2 × `replica.lag.time.max.ms`** (the measured demotion transition window is ~5 s). New FAQ
+  entry is the single source; `docs/monitoring-alerting.md` ("> 5 min") and the
+  `kafka-3.7.1-kraft-v07` patch README ("> 0, alert immediately") now match it.
+- README, `docs/version-matrix.md` and the version-matrix evidence README note that the 4.3.2 and
+  4.4.0 runs were done in `us-east-1` on the same single-host topology, so region does not
+  affect the timings (the text previously said every number was measured in Tokyo).
+- README (English and Chinese) links the presentation slides at https://decks.aws.xin/kafka-observer/.
+
+### Fixed
+
+- `tools/compile-one.sh` requested `:metadata:copyDependantLibs` for KRaft builds, a task the
+  `:metadata` project does not have (checked on 4.3.1, 4.3.2, 4.4.0) — the shipped script could
+  not build any 4.x KRaft version. Now builds `:metadata:jar` only, matching the documented recipe.
+- `evidence/version-matrix/timing-data.txt` still carried the first-pass KRaft timings after all
+  seven KRaft builds were re-run; every KRaft row disagreed with its own evidence file. Regenerated.
+- 0.8.0 entry below said "12 ZooKeeper + 7 KRaft" — the matrix has 13 ZooKeeper builds (20 total).
+
 ## [0.8.0] - 2026-07-23
 
 ### Added
 
 - **Full version matrix — Kafka 2.7 → 4.3, real-machine S1–S8.** Extended the
   supported range from "3.6–4.1" to the entire 2.7 → 4.3 line and verified it
-  the hard way: **20 builds (12 ZooKeeper + 7 KRaft) each compiled, deployed,
+  the hard way: **20 builds (13 ZooKeeper + 7 KRaft) each compiled, deployed,
   and taken through the complete S1–S8 failure suite on real EC2 (Tokyo m7g)**,
   all green. New per-version patches under `patches/` (2.7.2, 2.8.x, 3.0.2,
   3.1.2, 3.2.3, 3.4.1, 3.5.2, 3.6.2, 3.7.2, 3.8.1, 3.9.2 ZK; 3.7.2–4.3.1 KRaft),
@@ -370,7 +413,8 @@ m7g.large). Raw evidence in `evidence/`.
   (the native shrink path never removes the leader itself — a safety property,
   not a bug).
 
-[Unreleased]: https://github.com/aws-samples/sample-kafka-observer/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/aws-samples/sample-kafka-observer/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/aws-samples/sample-kafka-observer/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/aws-samples/sample-kafka-observer/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/aws-samples/sample-kafka-observer/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/aws-samples/sample-kafka-observer/compare/v0.6.0...v0.7.0

@@ -141,5 +141,5 @@
       <animateMotion path="M60,490 L940,490" dur="16s" repeatCount="indefinite"/>
     </circle>
   </g>
-  <text x="30" y="534" fill="#5b6b80" font-size="10">Real-machine run: docs/runbooks/scenario-a-az-loss.md · when AZ-b returns, broker 3 auto-rejoins ISR and the observer is demoted back with one more file edit (≤10–20 s).</text>
+  <text x="30" y="534" fill="#5b6b80" font-size="10">Real-machine run: docs/runbooks/scenario-a-az-loss.md · when AZ-b returns, broker 3 auto-rejoins ISR and the observer is demoted back with one more file edit (≤20 s).</text>
 </svg>

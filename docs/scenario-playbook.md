@@ -21,7 +21,7 @@ This is the index of all failure and semantics experiments executed against real
 | # | Scenario | Mode | Observed outcome | Evidence |
 |---|---|---|---|---|
 | 6 | Promote by deleting id from `observer.ids` | ZK 3.7.1 | In ISR ≤10 s, zero restart, zero data movement | [lifecycle](../evidence/observer_v3_lifecycle_evidence.md) |
-| 7 | Demote by adding id back | ZK 3.7.1 | Native `isr-expiration` shrinks it out ≤10 s | [lifecycle](../evidence/observer_v3_lifecycle_evidence.md) |
+| 7 | Demote by adding id back | ZK 3.7.1 | Native `isr-expiration` shrinks it out: measured ≤10 s, upper bound ≤20 s | [lifecycle](../evidence/observer_v3_lifecycle_evidence.md) |
 | 8 | Promote / demote under KRaft | KRaft 3.7.1 (v0.5) | Promotion **4 s**, follower demotion **9 s**; promoted observer elected and served 200 verified writes | [controller patch evidence](../evidence/kraft_controller_patch_evidence.md) |
 | 9 | Promote / demote on Kafka 4.0 | KRaft 4.0.0 (v0.6) | Promotion ~4 s, follower demotion ~12 s; preferred election after promotion works | [4.0 port evidence](../evidence/kafka40_port_evidence.md) |
 | 10 | **Demote a *leader* observer** (negative result) | KRaft | Does **not** take effect hot — the leader never self-removes from ISR and KRaft has no ZK-style re-election path. SOP: move leadership first, or restart that broker once | [multi-version](multi-version.md) · [runbook A pre-checks](runbooks/scenario-a-az-loss.md) |
@@ -71,7 +71,7 @@ Raw output for every number: [`evidence/scenario_matrix_evidence.md`](../evidenc
 | [S1](#s1-leader-broker-offline-non-observer) | Leader broker dies (non-observer) | `kill -9` leader | New leader from ISR in **10.4 s**; observer never a candidate | ✅ continue (3-primary layout)¹ | restart → ISR rejoin **3.8 s** |
 | [S2](#s2-follower-broker-offline) | Follower broker dies | `kill -9` follower | ISR shrinks in **10.3 s**, leader unchanged | ✅ 300/300 acked | restart → ISR rejoin **3.9 s** |
 | [S3](#s3-observer-offline) | Observer dies | `kill -9` observer | ISR untouched; acks=all p50 19 ms → **2 ms** (zero impact) | ✅ zero impact | restart → md5-identical catch-up |
-| [S4](#s4-both-primaries-down--observer-promotion) | **All primaries down** | `kill -9` both primaries | `Leader: none` until promoted; promote + unclean elect → leader in **9.4 s** | ❌ fail-stop, then per branch | both minISR branches verified; full un-promote SOP |
+| [S4](#s4-both-primaries-down--observer-promotion) | **All primaries down** | `kill -9` both primaries | `Leader: none` until promoted; promote + unclean elect → leader in **~10–11 s** (an early single run measured 9.4 s) | ❌ fail-stop, then per branch | both minISR branches verified; full un-promote SOP |
 | [S5](#s5-promotion-while-the-observer-is-lagging) | Promote a lagging observer | freeze observer, +30 k records, restart+promote | ISR admission **waits for catch-up** (5.4 s / ~15 MB); HW never regresses | ✅ unaffected | hot demote **3.5 s** |
 | [S6](#s6-inconsistent-observerids-across-nodes) | `observer.ids` split between brokers & controllers | clear broker files only | Controller rejects AlterPartition `INELIGIBLE_REPLICA [3 (observer)]`; ISR never moves | ✅ unaffected | align files → self-heal **5.8 s**, no restart |
 | [S7](#s7-observerids-corrupted--unreadable) | File `chmod 000` / garbage / deleted | 3 sub-injections | Broker survives, WARNs, keeps last cached set; garbage tokens ignored | ✅ 100/100 acked each time | restore file; nothing to restart |
@@ -150,7 +150,7 @@ Same size, same md5, same last offset (3 099). No ISR action needed or possible.
 ## S4. Both primaries down → observer promotion
 
 <p align="center">
-  <img src="diagrams/story-total-loss.svg" alt="Looping story animation on the RF4 production topology — all three ISR members killed, Leader: none because the un-promoted observer refuses to take over even unclean, operator promotes via file edit plus explicit unclean election, promoted observer elected leader in about 9.4 seconds and verified with real writes" width="100%">
+  <img src="diagrams/story-total-loss.svg" alt="Looping story animation on the RF4 production topology — all three ISR members killed, Leader: none because the un-promoted observer refuses to take over even unclean, operator promotes via file edit plus explicit unclean election, promoted observer elected leader in about 10–11 seconds and verified with real writes" width="100%">
 </p>
 
 The full [runbook-B](runbooks/scenario-b-total-loss.md) disaster flow, with **both** minISR end-games exercised.
@@ -175,7 +175,7 @@ leader after promotion+election (9353 ms since file edit):
     Topic: sm  Partition: 0  Leader: 3  Replicas: 3,1,2  Isr: 3
 ```
 
-**9.4 s** from file edit to serving leader (5 s file-cache TTL + election), zero restarts, zero data movement.
+**9.4 s** from file edit to serving leader in this run (5 s file-cache TTL + election); the 22-build version matrix measures **~10–11 s** for the same step, zero restarts, zero data movement.
 
 **Observe — Branch B (durability-first: stay read-only)** with `Isr: 3` (1 < minISR 2): reads work (consumed offsets 0–4 from the promoted leader ✅); acks=all writes refused with `NotEnoughReplicasException` ✅. Correct posture if you expect the primaries back and refuse to lower durability.
 

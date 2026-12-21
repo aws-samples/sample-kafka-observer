@@ -1,6 +1,6 @@
 # Industry comparison — replication approaches for Kafka high availability and DR
 
-Two structurally different families exist. Everything else follows from which family a tool is in:
+Two structurally different families exist. Everything else follows from which family a tool is in (upstream KIP-1279 adds a third combination — see [below](#related-upstream-work)):
 
 - **Replicate-the-log (same cluster)**: followers/observers byte-copy the leader's log via the native fetch protocol. One offset space; producer state and transaction markers travel inside the copied bytes.
 - **Consume → re-produce (cross cluster)**: a client consumes from the source and produces to the target. Two offset spaces; the target broker assigns new offsets and sees a new producer session.
@@ -28,7 +28,7 @@ This project (observer replicas) is in the first family. All the tools it is usu
 **The two families solve different problems — they compose, they do not compete.**
 
 - **Same-region, multi-AZ, consistency-critical** (payments, trading, ledgers): consume→re-produce tools structurally cannot preserve exactly-once (the re-produce step creates a new producer session; the target has no dedup basis — observed as `producerId = -1` on MM2's target). An observer replica is the only construction where EOS survives replication, because there is no second produce step at all.
-- **Cross-region DR**: observers *can* stretch across regions (the log stays byte-identical), but a same-cluster stretch means one controller plane spanning regions — most operators prefer MM2-class tools there and accept at-least-once plus downstream idempotence. Confluent's answer at that tier is Cluster Linking (offset-preserving *cross-cluster* replication), which is out of scope for this project.
+- **Cross-region DR**: observers *can* stretch across regions (the log stays byte-identical), but a same-cluster stretch means one controller plane spanning regions — most operators prefer MM2-class tools there and accept at-least-once plus downstream idempotence. Confluent's answer at that tier is Cluster Linking (offset-preserving *cross-cluster* replication); upstream's answer is **KIP-1279 Cluster Mirroring** (accepted, not yet released — see below). Both are out of scope for this project.
 - **Rule of thumb**: inside a region, replicate the log (observers); across regions, mirror the stream (MM2 / MSK Replicator) and design consumers to be idempotent.
 
 ## This project vs Confluent MRC Observers
@@ -48,5 +48,6 @@ If you want the capability with a support contract, buy Confluent MRC. If you ne
 ## Related upstream work
 
 - **KIP-966 (Eligible Leader Replicas)** — upstream's own separation of "ISR membership" from "leader eligibility", shipped default-on in Kafka 4.1. Complementary, verified compatible: observers structurally never enter ELR ([evidence](../evidence/elr_verification_evidence.md)).
-- **KIP-929 (Observer Replicas)** — a zero-length placeholder wiki page as of 2026-07; no upstream implementation exists.
+- **KIP-929 (Observer Replicas)** — still a zero-length placeholder wiki page as of 2026-12; no upstream implementation exists.
+- **KIP-1279 (Cluster Mirroring)** — accepted upstream: broker-native *cross-cluster* replication that byte-copies batches and preserves topic IDs and offsets (the open-source counterpart of Cluster Linking). It is the third combination: **cross-cluster, replicate-the-log**. Per the KIP it is **asynchronous** (RPO > 0) and explicitly **does not preserve exactly-once across clusters** (a transaction whose COMMIT marker had not been mirrored at failover is aborted on the destination). Status 2026-12-16: [KAFKA-20186](https://issues.apache.org/jira/browse/KAFKA-20186) In Progress, 21 of 46 sub-tasks resolved, no fix version — the mirror fetcher, state machine and RPCs are not merged yet, so no release ships it. Complementary to observers: observers inside a region (RPO = 0, EOS preserved), KIP-1279 across regions once released. A synchronous-mirroring follow-up KIP is mentioned as future work.
 - **KIP-392 (Fetch from followers)** — rack-aware consumer reads; orthogonal (about *reads*, not replica eligibility) and works unchanged with observers.

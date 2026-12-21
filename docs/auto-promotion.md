@@ -14,7 +14,7 @@ semantics of Confluent's `observerPromotionPolicy=under-min-isr`:
 | Event | Action |
 |---|---|
 | A partition's ISR size drops below `min.insync.replicas` **and** a caught-up observer replica exists (`offsetLag <= threshold`, default 0) | Promote the observer: atomically remove its id from `observer.ids` on every broker → native `maybeExpandIsr` pulls it into ISR (≤10 s) |
-| The original followers recover: for every partition the auto-promoted broker serves, `ISR − {broker} ≥ min.insync.replicas` (verified twice, 5 s apart) | Demote it back: preferred leader election first if it became leader, then add the id back to `observer.ids` → native isr-expiration shrinks it out (≤10–20 s) |
+| The original followers recover: for every partition the auto-promoted broker serves, `ISR − {broker} ≥ min.insync.replicas` (verified twice, 5 s apart) | Demote it back: preferred leader election first if it became leader, then add the id back to `observer.ids` → native isr-expiration shrinks it out (≤20 s) |
 
 Everything else — catch-up replication, ISR membership changes, HW
 advancement — is native Kafka machinery; the daemon only edits the same file

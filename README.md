@@ -6,15 +6,17 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![CI](https://img.shields.io/badge/CI-build--verify%20%C3%97%207%20legs-success)](.github/workflows/build-verify.yml)
-[![Version](https://img.shields.io/badge/release-v0.8.0-informational)](CHANGELOG.md)
-[![Kafka](https://img.shields.io/badge/Kafka-2.7%20%E2%80%93%204.3%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](docs/version-matrix.md)
-[![Matrix](https://img.shields.io/badge/S1%E2%80%93S8%20matrix-20%20builds%20%C2%B7%20all%20green-30a14e)](docs/version-matrix.md)
+[![Version](https://img.shields.io/badge/release-v0.8.1-informational)](CHANGELOG.md)
+[![Kafka](https://img.shields.io/badge/Kafka-2.7%20%E2%80%93%204.4%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](docs/version-matrix.md)
+[![Matrix](https://img.shields.io/badge/S1%E2%80%93S8%20matrix-22%20builds%20%C2%B7%20all%20green-30a14e)](docs/version-matrix.md)
 
 **Observer/Learner replicas for Apache Kafka — an open reference implementation.**
 
 Add a third replica state to open-source Apache Kafka: replicas that **fully sync data but never join the ISR** — so they never drag the high-watermark, never become leader, and can be **promoted to a fully electable replica in seconds, with zero restarts and zero data movement**.
 
-> Every number in this repository was measured on real EC2 instances (Tokyo, up to 4 brokers + 3 controllers across 3 AZs, m7g.large). Evidence files with raw command output are in [`evidence/`](evidence/). How the design emerged across three POC iterations: [docs/design-story.md](docs/design-story.md).
+> Every number in this repository was measured on real EC2 instances (Tokyo, up to 4 brokers + 3 controllers across 3 AZs, m7g.large). The 4.3.2 and 4.4.0 version-matrix runs were done in `us-east-1` on the same single-host topology as the rest of the matrix, so the region does not affect those timings. Evidence files with raw command output are in [`evidence/`](evidence/). How the design emerged across three POC iterations: [docs/design-story.md](docs/design-story.md).
+
+**Slides**: an HTML presentation of the design and the evidence is online at <https://decks.aws.xin/kafka-observer/>.
 
 **Production-recommended topology**: RF4 = 3 ISR members across 3 AZs + 1 observer in a remote AZ/DC. With `min.insync.replicas=2`, losing 1 AZ still leaves ISR ≥ minISR → **writes continue without promotion**. The observer is promoted only when 2+ AZs are lost simultaneously (extreme disaster). This is verified in our scenario matrix (`--replica-assignment 3:1:2:4`, see [evidence](evidence/scenario_matrix_evidence.md)). The minimum verified topology (RF3 = 2 ISR + 1 observer) is also fully tested — see [topology guide](docs/architecture.md#topology-guide).
 
@@ -29,7 +31,7 @@ The industry solved this with a third replica state — a replica that syncs eve
 
 - **Confluent Multi-Region Clusters (MRC) Observers** — commercial, closed source.
 - **"Learner" replicas** inside some large tech companies — internal forks, not published.
-- **Apache Kafka upstream** — nothing. KIP-929 "Observer Replicas" is a wiki page with a **zero-length body** (verified via the Confluence API): a placeholder, not a plan.
+- **Apache Kafka upstream** — nothing. KIP-929 "Observer Replicas" is a wiki page with a **zero-length body** (verified via the Confluence API): a placeholder, not a plan. (KIP-1279 Cluster Mirroring, accepted in 2026 and still in development, is *cross-cluster* and asynchronous — complementary, not a replacement; see the [FAQ](docs/faq.md).)
 
 So users who need this today can buy Confluent, maintain a private fork, or use a maintained, auditable patch set. This project is the third option: **~60 lines of Scala across 5 hook points** (ZooKeeper mode; ~115 lines total with the KRaft controller side), all reusing Kafka's native ISR expansion/shrink machinery, with every claim backed by a raw evidence file. A same-cluster observer is *replicate-the-log*, not *consume → re-produce*: there is no second offset space, so exactly-once survives replication for free — see [docs/eos-semantics.md](docs/eos-semantics.md) and the [industry comparison](docs/industry-comparison.md).
 
@@ -41,7 +43,7 @@ So users who need this today can buy Confluent, maintain a private fork, or use 
 | Never drag the high-watermark | Gate in `maybeIncrementLeaderHW` | ✅ acks=all 2.04–2.35 ms with observer in the slowest AZ |
 | Never become leader (incl. unclean) | Excluded from initial ISR + unclean election | ✅ kill all ISR → `Leader: none` |
 | **Promote** (observer → electable) | Remove id from `/opt/kafka/observer.ids` → next fetch passes the gate → native ISR expand | ✅ ≤10 s, zero restart |
-| **Demote** (electable → observer) | Add id back → native `isr-expiration` task shrinks it out | ✅ ≤10 s, zero restart |
+| **Demote** (electable → observer) | Add id back → native `isr-expiration` task shrinks it out | ✅ measured ≤10 s (upper bound ≤20 s), zero restart |
 | Promoted replica leads & serves | Full election eligibility restored | ✅ kill all ISR → `Leader: 1`, write + read OK |
 | Exactly-once preserved | `appendAsFollower` byte-copies leader batches — offsets, PID, epoch, sequence, txn markers | ✅ per-batch CRC identical; `read_committed` view identical; MM2 control group produced 20 000 duplicates under the same failure |
 
@@ -59,7 +61,7 @@ stateDiagram-v2
     Observer: Observer<br/>(syncs everything, not in ISR, never leader)
     Electable: Electable replica<br/>(in ISR, leader-eligible)
     Observer --> Electable: promote — delete id from observer.ids<br/>(native ISR expand, ≤10 s, zero restart)
-    Electable --> Observer: demote — add id back<br/>(native ISR shrink, ≤10 s, zero restart)
+    Electable --> Observer: demote — add id back<br/>(native ISR shrink, measured ≤10 s,<br/>upper bound ≤20 s, zero restart)
 ```
 
 Why "not in ISR" implies everything else, the 5 hook points, and the promotion/demotion sequence diagrams: [docs/architecture.md](docs/architecture.md) · monitoring guidance: [docs/monitoring-alerting.md](docs/monitoring-alerting.md).
@@ -117,7 +119,7 @@ Every scenario below was executed on real clusters — the playbook indexes what
 ## Version support — the full real-machine matrix
 
 **Every version below was compiled, deployed, and taken through the complete S1–S8 failure
-scenario suite on real EC2 instances** (Tokyo `ap-northeast-1`, Graviton `m7g`), not just
+scenario suite on real EC2 instances** (Tokyo `ap-northeast-1`, Graviton `m7g`; 4.3.2 and 4.4.0 in `us-east-1` on the same single-host topology, so region does not affect the timings), not just
 "patch applies." Each cell is backed by a raw evidence file in
 [`evidence/version-matrix/`](evidence/version-matrix/). Full matrix write-up and the
 per-scenario timing table: [docs/version-matrix.md](docs/version-matrix.md).
@@ -141,7 +143,7 @@ per-scenario timing table: [docs/version-matrix.md](docs/version-matrix.md).
 | 3.8.1 | [`kafka-3.8.1-zk`](patches/kafka-3.8.1-zk/) | ✅ | ✅ **8/8** | [zk-3.8.1](evidence/version-matrix/zk-3.8.1.txt) |
 | 3.9.2 | [`kafka-3.9.2-zk`](patches/kafka-3.9.2-zk/) | ✅ | ✅ **8/8** | [zk-3.9.2](evidence/version-matrix/zk-3.9.2.txt) |
 
-### KRaft mode (3.7 → 4.3)
+### KRaft mode (3.7 → 4.4)
 
 | Kafka | Patch | Compile | S1–S8 real-machine | Evidence |
 |---|---|---|---|---|
@@ -152,9 +154,11 @@ per-scenario timing table: [docs/version-matrix.md](docs/version-matrix.md).
 | 4.1.2 | [`kafka-4.1.2-kraft`](patches/kafka-4.1.2-kraft/) | ✅ | ✅ **8/8** | [kraft-4.1.2](evidence/version-matrix/kraft-4.1.2.txt) |
 | 4.2.1 | [`kafka-4.2.1-kraft`](patches/kafka-4.2.1-kraft/) | ✅ | ✅ **8/8** | [kraft-4.2.1](evidence/version-matrix/kraft-4.2.1.txt) |
 | 4.3.1 | [`kafka-4.3.1-kraft`](patches/kafka-4.3.1-kraft/) | ✅ | ✅ **8/8** | [kraft-4.3.1](evidence/version-matrix/kraft-4.3.1.txt) |
+| 4.3.2 | [`kafka-4.3.2-kraft`](patches/kafka-4.3.2-kraft/) | ✅ | ✅ **8/8** | [kraft-4.3.2](evidence/version-matrix/kraft-4.3.2.txt) |
+| 4.4.0 | [`kafka-4.4.0-kraft`](patches/kafka-4.4.0-kraft/) | ✅ | ✅ **8/8** | [kraft-4.4.0](evidence/version-matrix/kraft-4.4.0.txt) |
 
 > KRaft has no ZooKeeper (removed upstream in 4.0), so 4.x is KRaft-only. 3.7–3.9 support **both** modes — pick per your cluster.
-> The S1–S8 suite: **S1** leader crash · **S2** ISR follower crash · **S3** observer crash (byte-identical log proven by per-segment md5) · **S4** all-primaries-down → promotion · **S5** lagging-observer promotion (HW never regresses) · **S6** `observer.ids` node-inconsistency (fail-safe) · **S7** file corruption/permission/deletion (broker never crashes) · **S8** controller failover. Timings are consistent across all versions: leader failover ~9–12 s (`≈ replica.lag.time.max.ms` + election), promotion ~10.5 s, lagging catch-up ~3–7 s.
+> The S1–S8 suite: **S1** leader crash · **S2** ISR follower crash · **S3** observer crash (byte-identical log proven by per-segment md5) · **S4** all-primaries-down → promotion · **S5** lagging-observer promotion (HW never regresses) · **S6** `observer.ids` node-inconsistency (fail-safe) · **S7** file corruption/permission/deletion (broker never crashes) · **S8** controller failover. Timings are consistent across all versions: leader failover ~9–12 s (`≈ replica.lag.time.max.ms` + election), promotion ~10–11 s (an early single run measured 9.4 s), lagging catch-up ~3–7 s.
 
 ### Do I need a different patch per version?
 
@@ -186,7 +190,7 @@ incompatibility, not a missing adaptation.** Confirmed by real-machine function 
 | Kafka | `canAddReplicaToIsr` | ISR model | Result |
 |---|---|---|---|
 | 2.4.1 / 2.5.1 / 2.6.3 | ❌ absent | leader-writes-ZK (old) | **Not supported** — no hook site |
-| **2.7.x** and later | ✅ present | AlterIsr / KRaft | ✅ Supported (verified through 4.3) |
+| **2.7.x** and later | ✅ present | AlterIsr / KRaft | ✅ Supported (verified through 4.4) |
 
 Older releases (≤ 2.6) would require a fundamentally different mechanism and are out of scope.
 
@@ -199,7 +203,7 @@ Shipped in v0.7 and verified end-to-end (JMX readings + fault injection) on a li
 | MBean | Level | Semantics (as measured) |
 |---|---|---|
 | `kafka.observer:type=ObserverMetrics,name=ObserverCount` | broker | Size of this node's `observer.ids` view — compare across nodes to detect file drift. Lazily registered: absent on a broker that leads no partitions |
-| `kafka.server:type=ReplicaManager,name=ObserversInIsrCount` | broker (leader view) | **Steady state 0.** Non-zero only during a demotion transition (~5 s measured window) or a real gate bypass / file inconsistency — the highest-value alert metric. Alert on `> 0` sustained beyond 2× `replica.lag.time.max.ms` |
+| `kafka.server:type=ReplicaManager,name=ObserversInIsrCount` | broker (leader view) | **Steady state 0.** Non-zero only during a demotion transition (~5 s measured window) or a real gate bypass / file inconsistency — the highest-value alert metric. Alert on `> 0` sustained beyond 2× `replica.lag.time.max.ms` ([why](docs/faq.md#p1-alert-threshold)) |
 | `kafka.server:type=ReplicaManager,name=ObserverCaughtUpCount` | broker | Caught-up observers across led partitions (native `isCaughtUp` — same function the ISR check uses) |
 | `kafka.server:type=ReplicaManager,name=ObserverLagMessages` | broker | Sum of the max observer LEO lag over led partitions |
 | `kafka.cluster:type=Partition,name={ObserversInIsrCount, ObserverCaughtUpCount, ObserverLagMessages},topic=…,partition=…` | per partition | The same three per partition — parity with the isObserver / isCaughtUp / lag fields of Confluent's `kafka-replica-status.sh` |
@@ -219,7 +223,7 @@ evidence/    raw real-machine verification reports — every claim in this READM
 scripts/     observer-promote / observer-demote / optional auto-promoter
 tools/       apply-and-build.sh · generate-patch.py · check-anchors.sh (offline drift sentinel)
 docker/      local 3-broker verification environment (builds patched Kafka from source)
-terraform/   the Tokyo 3-AZ POC topology that produced every number in evidence/
+terraform/   the Tokyo 3-AZ POC topology behind the evidence/ numbers (4.3.2/4.4.0 matrix runs: us-east-1, single host)
 test/        pytest integration suite run against a live cluster
 deploy/      systemd units
 ```
@@ -234,7 +238,7 @@ KIP-966 relationship, why not wait for upstream, differences from Confluent MRC,
 
 ## Project status & versioning
 
-Current release: **v0.8** (full version matrix: **Kafka 2.7 → 4.3**, ZooKeeper + KRaft — 20 builds each compiled, deployed, and taken through the complete S1–S8 failure suite on real EC2, all green; per-version patches in [`patches/`](patches/), raw evidence in [`evidence/version-matrix/`](evidence/version-matrix/)). Operability from v0.7 — JMX metrics, structured audit log, opt-in auto-promotion — carries forward unchanged. Roadmap to v1.0 (topic-level config, upstream KIP tracking, long-soak testing) in [ROADMAP.md](ROADMAP.md). Change history: [CHANGELOG.md](CHANGELOG.md). 中文版 README: [docs/zh/README.md](docs/zh/README.md).
+Current release: **v0.8.1** (full version matrix: **Kafka 2.7 → 4.4**, ZooKeeper + KRaft — 22 builds each compiled, deployed, and taken through the complete S1–S8 failure suite on real EC2, all green; per-version patches in [`patches/`](patches/), raw evidence in [`evidence/version-matrix/`](evidence/version-matrix/)). Operability from v0.7 — JMX metrics, structured audit log, opt-in auto-promotion — carries forward unchanged. v0.8.1 adds **4.3.2 and 4.4.0 (KRaft)** to the matrix ([CHANGELOG](CHANGELOG.md#081---2026-12-19)). Roadmap to v1.0 (topic-level config, upstream KIP tracking, long-soak testing) in [ROADMAP.md](ROADMAP.md). Change history: [CHANGELOG.md](CHANGELOG.md). 中文版 README: [docs/zh/README.md](docs/zh/README.md).
 
 ## License & trademark note
 

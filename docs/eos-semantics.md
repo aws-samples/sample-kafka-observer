@@ -53,4 +53,4 @@ Same class of failure applied to a *consume-then-reproduce* replicator:
 | Failure semantics | no re-produce step exists | at-least-once (KIP-618 covers only the produce side) |
 | Client failover | zero translation | offset translation required, approximate |
 
-This is a structural difference, not a tuning difference. If you need strongly-consistent replication that preserves EOS, it has to be same-cluster log replication — which is what observers are. Cross-region DR still belongs to MM2-class tools (plus downstream idempotence); the two solve different problems.
+This is a structural difference, not a tuning difference. If you need strongly-consistent replication that preserves EOS, it has to be same-cluster log replication — which is what observers are. Cross-region DR still belongs to MM2-class tools (plus downstream idempotence); the two solve different problems. Upstream KIP-1279 Cluster Mirroring (accepted, unreleased as of 2026-12) removes the second offset space across clusters, but because it is asynchronous it still does not carry exactly-once across a failover — the KIP says so explicitly.

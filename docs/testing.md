@@ -24,7 +24,7 @@ Layers 1–2 run in CI on every push and weekly against upstream tags. Layer 3 i
 | 2 | Full sync | Observer log size/offsets converge to the leader's under `acks=all` traffic | ✅ `test_observer_lifecycle.py` |
 | 3 | ISR stays clean under traffic | Observer never appears in `Isr` while producing | ✅ `test_observer_lifecycle.py` |
 | 4 | Promotion | Remove id from `observer.ids` → in ISR within 30 s (CI ceiling; ≤10 s measured on real clusters) | ✅ `test_observer_lifecycle.py` |
-| 5 | Demotion | Add id back → out of ISR within 45 s (CI ceiling; ≤10–20 s measured) | ✅ `test_observer_lifecycle.py` |
+| 5 | Demotion | Add id back → out of ISR within 45 s (CI ceiling; ≤20 s measured) | ✅ `test_observer_lifecycle.py` |
 | 6 | Promoted observer leads | Kill all other brokers after promotion → elected leader, serves writes | ✅ (`--destructive`) |
 | 7 | Unclean-election refusal | Kill all ISR members with the observer *un-promoted* → `Leader: none`, even with `unclean.leader.election.enable=true` | manual drill (runbook B) |
 | 8 | EOS preservation | Per-batch `(baseOffset, crc)` identical leader vs observer; txn COMMIT/ABORT markers byte-copied; `read_committed` views identical | ✅ `test_eos.py` |
@@ -54,7 +54,7 @@ Key properties of the harness:
 - **Nothing runs Kafka locally** — every Kafka CLI call executes on a broker host (via `docker compose exec` or ssh). Locally you need only Python 3.10+, [uv](https://docs.astral.sh/uv/), and docker or ssh access.
 - **Destructive tests are opt-in** (`--destructive`) and restore brokers plus the `observer.ids` baseline in finalizers. Never point the suite at a production cluster — it creates/deletes `observer_*` / `eos_*` topics and rewrites `observer.ids` on every broker.
 - **Skips are explicit and explained**: e.g. the transactional-markers test compiles a small Java producer on a broker host and skips with a message if `javac` is absent there (JRE-only images).
-- **CI-relaxed thresholds**: promotion ≤ 30 s / demotion ≤ 45 s in the suite defaults; real clusters measure ≤ 10 s for both — tighten with `--promote-timeout` / `--demote-timeout` on real hardware.
+- **CI-relaxed thresholds**: promotion ≤ 30 s / demotion ≤ 45 s in the suite defaults; real clusters measure ≤ 10 s for both (demotion upper bound ≤20 s) — tighten with `--promote-timeout` / `--demote-timeout` on real hardware.
 
 ## Evidence discipline
 

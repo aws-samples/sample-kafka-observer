@@ -83,7 +83,7 @@ We invented **no new mechanism**. We installed gates on existing conveyor belts.
 
 **Promotion** (observer → electable): delete the id from the file. Within 5 s (cache TTL) + one fetch round-trip (≤500 ms under traffic), the gate at #1 opens, the native `maybeExpandIsr → AlterPartition` flow adds it to ISR, and it automatically regains election eligibility. **Measured: ≤10 s, zero restart, zero data movement** — its log was byte-identical all along.
 
-**Demotion** (electable → observer): add the id back. The periodic `isr-expiration` task sees it as out-of-sync via hook #2 and runs the standard shrink flow (log lines, AlterPartition, HW recomputation). **Measured: ≤10–20 s.** The native path never shrinks the leader itself — a safety property; move leadership before demoting a leader.
+**Demotion** (electable → observer): add the id back. The periodic `isr-expiration` task sees it as out-of-sync via hook #2 and runs the standard shrink flow (log lines, AlterPartition, HW recomputation). **Measured: ≤20 s.** The native path never shrinks the leader itself — a safety property; move leadership before demoting a leader.
 
 ## EOS preservation — why it is free
 

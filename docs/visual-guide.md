@@ -38,7 +38,7 @@ All diagrams are self-contained animated SVGs (SMIL). GitHub renders the animati
   <img src="diagrams/demotion-flow.svg" alt="Demotion sequence — id written back, isr-expiration task, getOutOfSyncReplicas hook, native shrink, out of ISR" width="100%">
 </p>
 
-**How to read it:** the reverse path — write the id back, the periodic `isr-expiration` task hits the `getOutOfSyncReplicas` hook, native ISR shrink pushes the broker out (measured ≤10–20 s). Replication continues; only electability is removed. Details: [architecture.md](architecture.md).
+**How to read it:** the reverse path — write the id back, the periodic `isr-expiration` task hits the `getOutOfSyncReplicas` hook, native ISR shrink pushes the broker out (measured ≤20 s). Replication continues; only electability is removed. Details: [architecture.md](architecture.md).
 
 ### Latency panorama — five real-hardware points on one ruler
 
@@ -107,10 +107,10 @@ All diagrams are self-contained animated SVGs (SMIL). GitHub renders the animati
 ### Scenario B — all primary replicas lost
 
 <p align="center">
-  <img src="diagrams/story-total-loss.svg" alt="Looping story animation on the RF4 production topology — all three ISR members killed, Leader: none because the un-promoted observer refuses to take over even unclean, operator promotes via file edit plus explicit unclean election, promoted observer elected leader in about 9.4 seconds and verified with real writes" width="100%">
+  <img src="diagrams/story-total-loss.svg" alt="Looping story animation on the RF4 production topology — all three ISR members killed, Leader: none because the un-promoted observer refuses to take over even unclean, operator promotes via file edit plus explicit unclean election, promoted observer elected leader in about 10–11 seconds and verified with real writes" width="100%">
 </p>
 
-**How to read it:** all three ISR members die across three AZs and the key frame is `Leader: none` — the un-promoted observer (broker 4, remote AZ/DC, log byte-identical) refuses to take over **even with unclean election enabled**. Only an explicit promote (empty `observer.ids`) + explicit unclean election makes it lead (~9.4 s from file edit to serving leader, verified with real writes; the md5 pre-check proves zero lag, so unclean is safe here). Note the banner: on RF4 with minISR=2, losing 2 of 3 AZs already fail-stops writes — total loss of all 3 is the extreme case shown. Safety by default, capability on demand. Runbook: [runbooks/scenario-b-total-loss.md](runbooks/scenario-b-total-loss.md).
+**How to read it:** all three ISR members die across three AZs and the key frame is `Leader: none` — the un-promoted observer (broker 4, remote AZ/DC, log byte-identical) refuses to take over **even with unclean election enabled**. Only an explicit promote (empty `observer.ids`) + explicit unclean election makes it lead (~10–11 s from file edit to serving leader — an early single run measured 9.4 s — verified with real writes; the md5 pre-check proves zero lag, so unclean is safe here). Note the banner: on RF4 with minISR=2, losing 2 of 3 AZs already fail-stops writes — total loss of all 3 is the extreme case shown. Safety by default, capability on demand. Runbook: [runbooks/scenario-b-total-loss.md](runbooks/scenario-b-total-loss.md).
 
 ### observer.ids fail-safe — three injections, zero casualties
 

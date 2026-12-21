@@ -7,7 +7,7 @@
   </defs>
 
   <rect x="0" y="0" width="1000" height="460" rx="12" fill="#1a2332"/>
-  <text x="30" y="40" fill="#e6edf3" font-size="20" font-weight="700">Demotion — electable → observer (measured ≤10–20 s, zero restart)</text>
+  <text x="30" y="40" fill="#e6edf3" font-size="20" font-weight="700">Demotion — electable → observer (measured ≤20 s, zero restart)</text>
   <text x="30" y="62" fill="#9fb0c3" font-size="12.5">No new shrink code: hook #2 makes the native isr-expiration task report the observer as out-of-sync; the stock shrink flow does the rest.</text>
 
   <!-- Swimlanes (same style as promotion-flow) -->
@@ -99,7 +99,7 @@
     <circle cx="620" cy="415" r="3.5" fill="#58a6ff"/>
     <text x="620" y="436" fill="#9fb0c3" font-size="10" text-anchor="middle">next isr-expiration tick (≤15 s default)</text>
     <circle cx="946" cy="415" r="4.5" fill="#f85149"/>
-    <text x="946" y="436" fill="#f85149" font-size="10.5" font-weight="700" text-anchor="end">out of ISR — measured 9 s (KRaft) / ≤10–20 s</text>
+    <text x="946" y="436" fill="#f85149" font-size="10.5" font-weight="700" text-anchor="end">out of ISR — measured 9 s (KRaft) / ≤20 s (ZK)</text>
     <circle r="4" fill="#f85149">
       <animateMotion path="M42,415 L946,415" dur="11s" repeatCount="indefinite"/>
     </circle>

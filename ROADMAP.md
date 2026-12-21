@@ -2,6 +2,11 @@
 
 Versioning starts at v0.3 to reflect the three POC iterations that produced the current design. Nothing before v1.0 carries API-stability guarantees.
 
+## v0.8.1 — Kafka 4.3.2 / 4.4.0 ✅ SHIPPED (2026-12-19)
+
+- **4.3.2 and 4.4.0 (KRaft) real-machine verified** (2026-12-16): the 4.3.1 patch applies to both with hunk offsets only (changed lines identical); compiled and taken through the full S1–S8 suite — 22 builds total. Evidence: `evidence/version-matrix/kraft-4.3.2.txt`, `kraft-4.4.0.txt`.
+- `tools/gen-timing.sh` generates `timing-data.txt` from the raw evidence (the hand-kept table had carried the pre-re-run KRaft numbers).
+
 ## v0.8 — full version matrix (Kafka 2.7 → 4.3) ✅ SHIPPED (2026-07-23)
 
 Verified the hard way — **20 builds (13 ZooKeeper + 7 KRaft) each compiled, deployed, and taken through the complete S1–S8 failure suite on real EC2** (Tokyo, Graviton `m7g`), all green. One raw evidence file per build: 16 in `evidence/version-matrix/` plus 4 in `evidence/old-versions-real-machine/`. Raw evidence per build in `evidence/version-matrix/` and `evidence/old-versions-real-machine/`; full write-up in `docs/version-matrix.md`.
@@ -31,9 +36,9 @@ Carried over to v0.7 (not blocking): none of the 4.0/4.1 items — the runtime E
 ## v0.9 / v1.0 — outlook
 
 - **Topic-level observer config** (`observer.replicas`, prototyped in v0.2) or a metadata-log-propagated marker as the file-distribution successor — removes the multi-node file-consistency burden entirely
-- **Upstream KIP tracking**: KIP-966 (ELR) as the official "ISR membership ≠ election eligibility" beachhead; contribute learnings if a real observer KIP ever opens (KIP-929 remains a zero-length placeholder as of 2026-07)
+- **Upstream KIP tracking**: KIP-966 (ELR) as the official "ISR membership ≠ election eligibility" beachhead; contribute learnings if a real observer KIP ever opens (KIP-929 remains a zero-length placeholder as of 2026-12); track KIP-1279 Cluster Mirroring (KAFKA-20186, accepted, in progress) as the complementary cross-cluster tier, and its proposed synchronous-mirroring follow-up as the one upstream item that could overlap the zero-RPO use case
 - **Long-running soak test**: multi-day sustained-traffic run with periodic fault injection — auto-promoter daemon mode (`-i 10`) cooldown/anti-flap behavior under repeated cycles is the main unproven area (v0.7 verified single-scan-driven cycles only)
-- **Version-matrix maintenance**: keep the 2.7 → 4.3 matrix current as upstream cuts new releases; the weekly CI drift sentinel is the trigger for cutting a new patch directory
+- **Version-matrix maintenance**: keep the 2.7 → 4.4 matrix current as upstream cuts new releases; the weekly CI drift sentinel is the trigger for cutting a new patch directory
 - v1.0 gate: API/file-format stability guarantees, at least one external production adoption report
 
 ## v0.7 — operability ✅ SHIPPED (2026-07-20)
@@ -63,7 +68,7 @@ Shipped capability (all verified on real EC2 clusters, Tokyo, 3 AZ):
   3. `Partition.maybeIncrementLeaderHW` — HW never waits for observers (structural, not just empirical)
   4. `PartitionStateMachine` initial ISR — observers excluded at topic creation
   5. `PartitionStateMachine` unclean election — observers excluded even in last-resort election
-- Promotion ≤10 s / demotion ≤10 s, zero restart, zero data movement
+- Promotion ≤10 s / demotion measured ≤10 s (upper bound ≤20 s), zero restart, zero data movement
 - EOS preservation verified byte-level (CRC per batch, txn markers, `read_committed`)
 
 Known limitations (documented, not hidden):

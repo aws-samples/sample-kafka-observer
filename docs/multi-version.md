@@ -1,9 +1,9 @@
 # Multi-version & dual-mode support
 
 **Decision: support both ZooKeeper and KRaft modes, with an asymmetric strategy.**
-ZK mode serves existing clusters (verified 2.7 → 3.9 as of v0.8); KRaft mode is the mainline going forward (3.7 → 4.3). This mirrors how Confluent rolled out MRC Observers: first on ZK (CP 5.4), KRaft added later (CP 7.5), ZK removed at CP 8.0.
+ZK mode serves existing clusters (verified 2.7 → 3.9 as of v0.8); KRaft mode is the mainline going forward (3.7 → 4.4). This mirrors how Confluent rolled out MRC Observers: first on ZK (CP 5.4), KRaft added later (CP 7.5), ZK removed at CP 8.0.
 
-> **Current support range**: Kafka **2.7 → 4.3**, both modes where the mode exists, each build real-machine verified through the S1–S8 failure suite — see [version-matrix.md](version-matrix.md) for the full matrix and per-version patch directories. This page covers the *hook-level* analysis (which anchors exist where, and why the ports work); the matrix page covers *what was verified on which version*.
+> **Current support range**: Kafka **2.7 → 4.4**, both modes where the mode exists, each build real-machine verified through the S1–S8 failure suite — see [version-matrix.md](version-matrix.md) for the full matrix and per-version patch directories. This page covers the *hook-level* analysis (which anchors exist where, and why the ports work); the matrix page covers *what was verified on which version*.
 
 ## Why both
 
