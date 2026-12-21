@@ -1,0 +1,92 @@
+# GitLab CI — the everyday gate (GitHub Actions only run on tags / by hand).
+# Light, Linux-only checks that need no Kafka build:
+#   shellcheck     every tracked *.sh at --severity=warning (same bar as .github/workflows/lint.yml)
+#   readme-links   every relative src/href/srcset/markdown link in README.md and docs/zh/README.md resolves
+# Both write a JUnit report so failures show per file in the merge request / pipeline view.
+# Runner size: ci-guard requires >= 2xlarge and a pinned arch on every job (gitlab-push ci-yaml.md 5.6).
+
+stages: [verify]
+
+default:
+  tags: ["size:2xlarge", "arch:amd64"]
+  interruptible: true
+
+shellcheck:
+  stage: verify
+  image:
+    name: koalaman/shellcheck-alpine:v0.10.0
+    entrypoint: [""]
+  timeout: 10m
+  script:
+    - |
+      set -u
+      shellcheck --version
+      n=0; fail=0; cases=""
+      for f in $(find . -name '*.sh' -not -path './.git/*' | sort); do
+        n=$((n + 1))
+        if out=$(shellcheck --severity=warning "$f" 2>&1); then
+          cases="${cases}<testcase classname=\"shellcheck\" name=\"${f}\"/>"
+        else
+          fail=$((fail + 1))
+          printf '%s\n' "$out"
+          esc=$(printf '%s' "$out" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
+          cases="${cases}<testcase classname=\"shellcheck\" name=\"${f}\"><failure message=\"shellcheck findings\">${esc}</failure></testcase>"
+        fi
+      done
+      # An empty file list is a broken check, not a pass.
+      if [ "$n" -eq 0 ]; then echo "no *.sh found - refusing to report a pass"; exit 1; fi
+      printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="shellcheck" tests="%d" failures="%d">%s</testsuite>\n' \
+        "$n" "$fail" "$cases" > shellcheck-junit.xml
+      echo "shellcheck - ${n} script(s), ${fail} with findings"
+      [ "$fail" -eq 0 ]
+  artifacts:
+    when: always
+    reports:
+      junit: shellcheck-junit.xml
+
+readme-links:
+  stage: verify
+  image: python:3.12-slim
+  timeout: 10m
+  script:
+    - |
+      python3 - <<'PY'
+      import re, sys
+      from pathlib import Path
+      from xml.sax.saxutils import escape, quoteattr
+
+      READMES = ["README.md", "docs/zh/README.md"]
+      cases, failures, total = [], 0, 0
+      for name in READMES:
+          readme = Path(name)
+          if not readme.is_file():
+              print(f"{name} missing")
+              sys.exit(1)
+          text = readme.read_text(encoding="utf-8")
+          refs = set(re.findall(r'(?:src|href|srcset)="([^"]+)"', text)) | set(re.findall(r"\]\(([^)\s]+)\)", text))
+          rel = sorted(r for r in refs if not re.match(r"^(https?:|mailto:|#)", r))
+          if not rel:
+              print(f"{name}: no relative links found - refusing to report a pass")
+              sys.exit(1)
+          for ref in rel:
+              total += 1
+              target = readme.parent / ref.split("#")[0]
+              case = f'<testcase classname={quoteattr(name)} name={quoteattr(ref)}'
+              if target.exists():
+                  cases.append(case + "/>")
+              else:
+                  failures += 1
+                  print(f"BROKEN {name} -> {ref}")
+                  cases.append(case + f'><failure message="missing target">{escape(str(target))}</failure></testcase>')
+      Path("readme-links-junit.xml").write_text(
+          '<?xml version="1.0" encoding="UTF-8"?>\n'
+          f'<testsuite name="readme-links" tests="{total}" failures="{failures}">' + "".join(cases) + "</testsuite>\n",
+          encoding="utf-8",
+      )
+      print(f"readme-links - {total} relative link(s), {failures} broken")
+      sys.exit(1 if failures else 0)
+      PY
+  artifacts:
+    when: always
+    reports:
+      junit: readme-links-junit.xml
