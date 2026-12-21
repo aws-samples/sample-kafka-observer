@@ -59,7 +59,7 @@ for i in $(seq 1 12); do
   sleep 5
   OUT=$($KBIN/kafka-topics.sh "${DESCRIBE_ARGS[@]}" 2>/dev/null | grep -E "Isr:" | head -5)
   echo "  [$((i*5))s] $OUT"
-  if echo "$OUT" | grep -qE "Isr: [0-9,]*\b$BROKER\b"; then
+  if grep -qE "Isr: [0-9,]*\b$BROKER\b" <<< "$OUT"; then
     echo "✅ broker $BROKER is in ISR — promotion complete (now a full election candidate)"
     exit 0
   fi

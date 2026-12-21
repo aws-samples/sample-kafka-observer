@@ -15,7 +15,6 @@ export PATH=$JAVA_HOME/bin:$PATH
 
 DEP=$(ls -d $SRC/core/build/dependant-libs-*/ | head -1)
 COREJAR=$SRC/core/build/libs/kafka_${SCALA}-${V}.jar
-CP="$COREJAR:$DEP*"
 BIN=$SRC/bin
 # 关键: kafka bin 脚本靠 CLASSPATH 环境变量补充类路径。
 # 我们不是完整发行包(只编译了 core+tools), 必须显式把 core jar + tools jar + 全部
@@ -66,6 +65,7 @@ log ""
 log "=== 启动 ZooKeeper (port $ZKPORT) ==="
 nohup $BIN/zookeeper-server-start.sh $BASE/zk.properties > $BASE/logs/zk.log 2>&1 &
 sleep 8
+# shellcheck disable=SC2337 # keep: under pipefail the nc/timeout exit status is part of this probe today
 if echo ruok | timeout 5 nc localhost $ZKPORT 2>/dev/null | grep -q imok; then log "ZK: imok"; else log "ZK 启动中(继续)"; sleep 5; fi
 
 # ---- 启动 4 个 broker ----
@@ -121,9 +121,9 @@ pid_of(){ cat $BASE/b$1.pid; }
 # ZK 模式重启专用: 等旧 broker 的 ephemeral /brokers/ids/<id> 消失(session 过期)再启, 否则 NodeExists 致命错误
 restart_broker(){
   local id=$1
-  for i in $(seq 1 20); do
-    local ids=$($BIN/zookeeper-shell.sh localhost:$ZKPORT ls /brokers/ids 2>/dev/null | tail -1)
-    echo "$ids" | grep -qw "$id" || break
+  for _ in $(seq 1 20); do
+    local ids; ids=$($BIN/zookeeper-shell.sh localhost:$ZKPORT ls /brokers/ids 2>/dev/null | tail -1)
+    grep -qw "$id" <<< "$ids" || break
     sleep 1
   done
   start_broker $id
@@ -144,8 +144,8 @@ log ""
 log "===== S1: leader broker 崩溃 (kill -9) — $(date -u +%H:%M:%SZ) ====="
 L0=$(leader_of); log "初始 leader=$L0, ISR=$(isr_of)"
 log "baseline write: $(producetest 500)"
-log "INJECT: kill -9 leader broker $L0"; kill -9 $(pid_of $L0); T0=$(date +%s%3N)
-for i in $(seq 1 30); do sleep 1; NL=$(leader_of); [ -n "$NL" ] && [ "$NL" != "$L0" ] && [ "$NL" != "none" ] && break; done
+log "INJECT: kill -9 leader broker $L0"; kill -9 "$(pid_of $L0)"; T0=$(date +%s%3N)
+for _ in $(seq 1 30); do sleep 1; NL=$(leader_of); [ -n "$NL" ] && [ "$NL" != "$L0" ] && [ "$NL" != "none" ] && break; done
 T1=$(date +%s%3N)
 log "新 leader=$NL 用时 $((T1-T0))ms (observer=3 绝不能当选)  ISR=$(isr_of)"
 log "降级态写入(ISR>=minISR 应成功): $(producetest 300)"
@@ -158,10 +158,10 @@ log ""
 log "===== S2: ISR follower 崩溃 — $(date -u +%H:%M:%SZ) ====="
 CL=$(leader_of); ISR=$(isr_of)
 # 挑一个非 leader、非 observer(3)、在 ISR 里的 follower
-FOL=""; for c in 1 2 4; do [ "$c" != "$CL" ] && echo "$ISR"|grep -qw "$c" && FOL=$c && break; done
+FOL=""; for c in 1 2 4; do [ "$c" != "$CL" ] && grep -qw "$c" <<< "$ISR" && FOL=$c && break; done
 log "leader=$CL, 杀 follower=$FOL, ISR=$ISR"
-log "INJECT: kill -9 follower $FOL"; kill -9 $(pid_of $FOL)
-for i in $(seq 1 20); do sleep 1; echo "$(isr_of)"|grep -qw "$FOL" || break; done
+log "INJECT: kill -9 follower $FOL"; kill -9 "$(pid_of $FOL)"
+for _ in $(seq 1 20); do sleep 1; grep -qw "$FOL" <<< "$(isr_of)" || break; done
 log "ISR shrink 后=$(isr_of) (leader 应不变=$CL, 实际=$(leader_of))"
 log "shrink 期间写入(应成功): $(producetest 300)"
 log "RECOVER: 重启 $FOL"; restart_broker $FOL; sleep 12
@@ -173,7 +173,7 @@ log ""
 log "===== S3: observer(3) 崩溃 — $(date -u +%H:%M:%SZ) ====="
 log "pre ISR=$(isr_of) (不含3)"
 log "baseline latency: $(producetest 1000)"
-log "INJECT: kill -9 observer broker 3"; kill -9 $(pid_of 3)
+log "INJECT: kill -9 observer broker 3"; kill -9 "$(pid_of 3)"
 sleep 8
 log "observer 死后 ISR=$(isr_of) (必须不变,3 本就不在)"
 log "observer 死时写入(零影响,应成功): $(producetest 500)"
@@ -182,12 +182,10 @@ log "重启后 ISR=$(isr_of)"
 # 字节一致证明: 停写 → 等 observer 追平 leader LEO → 比对段文件 md5
 LDR=$(leader_of)
 log "等 observer(3) 追平 leader($LDR) LEO(停止写入后)..."
-LLEO=""; OLEO=""
-for i in $(seq 1 20); do
+LLEO=""
+for _ in $(seq 1 20); do
   sleep 2
   LLEO=$(timeout 15 $BIN/kafka-get-offsets.sh --bootstrap-server $BOOTALL --topic smx --time -1 2>/dev/null | grep -oE ':[0-9]+$' | tr -d ':')
-  # observer LEO 从磁盘 checkpoint 读(replication-offset-checkpoint)
-  OLEO=$(grep -A100 "smx 0" $BASE/data-b3/replication-offset-checkpoint 2>/dev/null | head -1)
   [ -n "$LLEO" ] && break
 done
 log "leader LEO=$LLEO"
@@ -205,7 +203,7 @@ log "pre-kill 数据一致证明(晋升前 observer 字节一致):"
 LDR=$(leader_of)
 md5sum $BASE/data-b$LDR/smx-0/00000000000000000000.log $BASE/data-b3/smx-0/00000000000000000000.log 2>&1 | tee -a $EV
 # 杀掉所有非 observer 且在线的 broker(1,2,4)
-log "INJECT: kill -9 所有 primary (1,2,4)"; for id in 1 2 4; do kill -9 $(pid_of $id) 2>/dev/null; done
+log "INJECT: kill -9 所有 primary (1,2,4)"; for id in 1 2 4; do kill -9 "$(pid_of $id)" 2>/dev/null; done
 sleep 12
 log "全 primary 死后: Leader=$(leader_of) ISR=$(isr_of) (observer 3 存活但不应当选)"
 log "此时 acks=all 写入(应失败): $(producetest 100 2>&1 | grep -oE 'records sent|timed out|EXCEPTION' | head -1)"
@@ -216,7 +214,7 @@ for id in 1 2 3 4; do echo "" > $BASE/obs-b$id.ids; done
 sleep 7
 log "观察: 是否需要 unclean election 把 3 选上来"
 $BIN/kafka-leader-election.sh --bootstrap-server localhost:19096 --topic smx --partition 0 --election-type unclean 2>&1 | tee -a $EV || true
-for i in $(seq 1 20); do sleep 1; NL=$(leader_of); [ "$NL" = "3" ] && break; done
+for _ in $(seq 1 20); do sleep 1; NL=$(leader_of); [ "$NL" = "3" ] && break; done
 TP1=$(date +%s%3N)
 log "晋升+选举后 Leader=$(leader_of) ISR=$(isr_of) 用时 $((TP1-TP0))ms since file edit"
 log "晋升后从 observer 读数据验证:"
@@ -240,7 +238,7 @@ log "preferred 选举后: Leader=$(leader_of) ISR=$(isr_of) (期望 leader 回�
 log ""
 log "===== S5: 晋升一个滞后的 observer — $(date -u +%H:%M:%SZ) ====="
 log "pre ISR=$(isr_of)"
-log "step1: kill observer 3 冻结其 log"; kill -9 $(pid_of 3) 2>/dev/null; sleep 3
+log "step1: kill observer 3 冻结其 log"; kill -9 "$(pid_of 3)" 2>/dev/null; sleep 3
 log "step2: observer 下线期间灌 30000 条(拉开 lag)"
 log "  $(producetest 30000)"
 LLEO=$(timeout 15 $BIN/kafka-get-offsets.sh --bootstrap-server $BOOTALL --topic smx --time -1 2>/dev/null | grep -oE ':[0-9]+$'|tr -d ':')
@@ -250,7 +248,7 @@ restart_broker 3
 for id in 1 2 3 4; do echo "" > $BASE/obs-b$id.ids; done
 T5=$(date +%s%3N)
 # 等它追平并进 ISR(必须追平后才准入, HW 不回退)
-for i in $(seq 1 40); do sleep 2; echo "$(isr_of)"|grep -qw "3" && break; done
+for _ in $(seq 1 40); do sleep 2; grep -qw "3" <<< "$(isr_of)" && break; done
 T5e=$(date +%s%3N)
 log "observer 3 进入 ISR 用时 $((T5e-T5))ms (追平后才准入)  ISR=$(isr_of)"
 log "step5: 晋升后 acks=all 写入(3 在 ISR 内): $(producetest 1000)"
@@ -314,9 +312,9 @@ log "pre ISR=$(isr_of)"
 if [ -n "$CTRL" ] && [ "$CTRL" != "3" ]; then
   log "INJECT: kill -9 controller broker $CTRL(触发 controller failover)"
   T8=$(date +%s%3N)
-  kill -9 $(pid_of $CTRL) 2>/dev/null
+  kill -9 "$(pid_of $CTRL)" 2>/dev/null
   # 等新 controller 选出
-  for i in $(seq 1 30); do sleep 1; NC=$($BIN/zookeeper-shell.sh localhost:$ZKPORT get /controller 2>/dev/null | grep -oE '"brokerid":[0-9]+'|grep -oE '[0-9]+'|head -1); [ -n "$NC" ] && [ "$NC" != "$CTRL" ] && break; done
+  for _ in $(seq 1 30); do sleep 1; NC=$($BIN/zookeeper-shell.sh localhost:$ZKPORT get /controller 2>/dev/null | grep -oE '"brokerid":[0-9]+'|grep -oE '[0-9]+'|head -1); [ -n "$NC" ] && [ "$NC" != "$CTRL" ] && break; done
   T8e=$(date +%s%3N)
   log "新 controller = $NC 用时 $((T8e-T8))ms"
   log "controller failover 后 ISR=$(isr_of) (新 controller 仍正确排除 observer 3)"
@@ -332,7 +330,7 @@ log "===== S8 done ====="
 log ""
 log "=== 测试完成, 停止集群 — $(date -u +%H:%M:%SZ) ==="
 pkill -f "obs-test-$V" 2>/dev/null
-for id in 1 2 3 4; do kill -9 $(cat $BASE/b$id.pid 2>/dev/null) 2>/dev/null; done
+for id in 1 2 3 4; do kill -9 "$(cat $BASE/b$id.pid 2>/dev/null)" 2>/dev/null; done
 pkill -f "$BASE/zk.properties" 2>/dev/null
 log ""
 log "########################################################"

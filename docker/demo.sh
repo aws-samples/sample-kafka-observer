@@ -46,8 +46,8 @@ wait_isr() {
     local isr; isr=$(isr_of)
     echo "  [${elapsed}s] Isr: ${isr:-<none>}"
     case "$want" in
-      yes) echo ",$isr," | grep -q ",$id," && return 0 ;;
-      no)  [ -n "$isr" ] && ! echo ",$isr," | grep -q ",$id," && return 0 ;;
+      yes) grep -q ",$id," <<< ",$isr," && return 0 ;;
+      no)  [ -n "$isr" ] && ! grep -q ",$id," <<< ",$isr," && return 0 ;;
     esac
     sleep 5; elapsed=$((elapsed + 5))
   done
@@ -110,7 +110,7 @@ describe
 step "Step 2b: Restart broker $OBSERVER_ID once so it discovers the NEW topic (ZK-mode caveat)"
 "${COMPOSE[@]}" restart "kafka${OBSERVER_ID}"
 for i in $(seq 1 24); do
-  if "${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}' | grep -q "kafka${OBSERVER_ID} healthy"; then
+  if grep -q "kafka${OBSERVER_ID} healthy" < <("${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}'); then
     break
   fi
   [ "$i" = 24 ] && fail "kafka${OBSERVER_ID} not healthy after restart"
