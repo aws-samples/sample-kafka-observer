@@ -20,7 +20,7 @@
 | MBean | 含义 | 告警建议 |
 |---|---|---|
 | `kafka.observer:type=ObserverMetrics,name=ObserverCount` | 当前 observer.ids 集合大小 | 与预期 observer 数比对, 不符 = 配置漂移 |
-| `kafka.server:type=ReplicaManager,name=ObserversInIsrCount` | 本 broker 为 leader 的分区中, ISR 内 observer 副本总数 | **恒 0; >0 立即告警** — gate 被绕过或各节点 observer.ids 不一致, 最高价值异常检测指标 |
+| `kafka.server:type=ReplicaManager,name=ObserversInIsrCount` | 本 broker 为 leader 的分区中, ISR 内 observer 副本总数 | **稳态恒 0; >0 持续超过 2 × `replica.lag.time.max.ms` 即告警**（降级过渡期会短暂为 1，阈值说明见 [FAQ](../../docs/faq.md#p1-alert-threshold)） — gate 被绕过或各节点 observer.ids 不一致, 最高价值异常检测指标 |
 | `kafka.server:type=ReplicaManager,name=ObserverCaughtUpCount` | 已追上 leader 的 observer 副本计数之和 | 低于预期 = observer 掉队 |
 | `kafka.server:type=ReplicaManager,name=ObserverLagMessages` | 各分区 observer 最大 LEO 落后条数的总和 | 持续增长 = observer 复制不动 |
 
