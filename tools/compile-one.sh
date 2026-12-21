@@ -25,7 +25,7 @@ sed -i '/^    jcenter()$/d' build.gradle 2>/dev/null || true
 mv .git .git-bak 2>/dev/null || true
 # 编译目标
 TARGETS=":core:jar :tools:jar :core:copyDependantLibs :tools:copyDependantLibs"
-[ "$MODE" = kraft ] && TARGETS="$TARGETS :metadata:jar :metadata:copyDependantLibs"
+[ "$MODE" = kraft ] && TARGETS="$TARGETS :metadata:jar"   # :metadata has no copyDependantLibs task (verified 4.3.1/4.3.2/4.4.0); core dependant-libs already carry its deps
 echo "[$V-$MODE] building: $TARGETS"
 ./gradlew $TARGETS -x test --console=plain > /tmp/build-$V-$MODE.log 2>&1
 RC=$?
