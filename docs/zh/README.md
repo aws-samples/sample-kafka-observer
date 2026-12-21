@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../../icon.svg" width="128" height="128" alt="sample-kafka-observer —— 三个 ISR 副本构成闭合仲裁环，一个 observer 位于环外，可秒级晋升"/>
+  <img src="../assets/logo.svg" width="128" height="128" alt="sample-kafka-observer —— 一个 leader 并行复制给两个 ISR follower 和一个位于 ISR 之外的 observer，可秒级晋升"/>
 </p>
 
 <h1 align="center">sample-kafka-observer（中文版）</h1>
@@ -9,6 +9,9 @@
 [![Version](https://img.shields.io/badge/release-v0.8.1-informational)](../../CHANGELOG.md)
 [![Kafka](https://img.shields.io/badge/Kafka-2.7%20%E2%80%93%204.4%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](../version-matrix.md)
 [![Matrix](https://img.shields.io/badge/S1%E2%80%93S8%20matrix-22%20builds%20%C2%B7%20all%20green-30a14e)](../version-matrix.md)
+[![Patch](https://img.shields.io/badge/patch-~60%20lines%20ZK%20%C2%B7%20~115%20KRaft-6f42c1)](../multi-version.md)
+
+[架构](#架构) · [快速开始](#快速开始) · [故障演练手册](#故障演练手册) · [版本支持](#版本支持--完整真机矩阵) · [运维能力](#运维能力) · [FAQ](#faq)
 
 **Apache Kafka 的 Observer/Learner 副本 —— 开源参考实现。**
 
@@ -48,7 +51,10 @@
 ## 架构
 
 <p align="center">
-  <img src="../diagrams/architecture.svg" alt="整体架构 —— 3 AZ，leader + ISR follower + observer；HW 只看 ISR；通过 observer.ids 晋升" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture-dark.svg">
+    <img src="../assets/architecture.svg" alt="生产推荐拓扑 —— RF4：broker 1 为 AZ-a 的 leader，AZ-b、AZ-c 各一个 ISR follower，observer broker 4 位于远端 AZ/DC；acks=all 只计 ISR" width="640">
+  </picture>
 </p>
 
 Observer 走原生 follower fetch 协议，持有字节级一致的日志副本，但 ISR 边界上的闸门把它挡在外面 —— 因此它不拖 `acks=all`、不计入 `min.insync.replicas`、永不当选 leader（连 unclean 选举也不行）。晋升与降级只需改一行文件，热生效：
@@ -108,6 +114,13 @@ kafka-topics.sh --describe --topic your_topic   # Isr 中不含 observer id
 完整 hook 矩阵、4.x 逐 hunk 移植分析、以及发现 controller 侧缺口的 KRaft 探针：[multi-version.md](../multi-version.md)。
 
 ## 故障演练手册
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/failover-flow-dark.svg">
+    <img src="../assets/failover-flow.svg" alt="故障切换路径 —— AZ 丢失；ISR 仍不低于 min.insync.replicas 则写入继续，否则写入 fail-stop，从 observer.ids 删除 observer id，observer 在 10 秒内加入 ISR，客户端继续；AZ 恢复后把 id 加回，observer 退出 ISR" width="420">
+  </picture>
+</p>
 
 以下每个场景都在真实集群上执行过 —— 演练台账（做了什么、看到了什么、原始输出在哪）见 [scenario-playbook.md](../scenario-playbook.md)：
 

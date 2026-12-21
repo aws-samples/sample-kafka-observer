@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon.svg" width="128" height="128" alt="sample-kafka-observer — three ISR replicas in a closed quorum, one observer outside it, promotable in seconds"/>
+  <img src="docs/assets/logo.svg" width="128" height="128" alt="sample-kafka-observer — one leader replicating to two ISR followers and to one observer outside the ISR, promotable in seconds"/>
 </p>
 
 <h1 align="center">sample-kafka-observer</h1>
@@ -9,6 +9,9 @@
 [![Version](https://img.shields.io/badge/release-v0.8.1-informational)](CHANGELOG.md)
 [![Kafka](https://img.shields.io/badge/Kafka-2.7%20%E2%80%93%204.4%20%C2%B7%20ZK%20%2B%20KRaft-231F20?logo=apachekafka)](docs/version-matrix.md)
 [![Matrix](https://img.shields.io/badge/S1%E2%80%93S8%20matrix-22%20builds%20%C2%B7%20all%20green-30a14e)](docs/version-matrix.md)
+[![Patch](https://img.shields.io/badge/patch-~60%20lines%20ZK%20%C2%B7%20~115%20KRaft-6f42c1)](docs/multi-version.md)
+
+[Architecture](#architecture) · [Quick start](#quick-start) · [Failure playbook](#failure-playbook) · [Version support](#version-support--the-full-real-machine-matrix) · [Operability](#operability) · [FAQ](#faq)
 
 **Observer/Learner replicas for Apache Kafka — an open reference implementation.**
 
@@ -50,7 +53,10 @@ So users who need this today can buy Confluent, maintain a private fork, or use 
 ## Architecture
 
 <p align="center">
-  <img src="docs/diagrams/architecture.svg" alt="Global architecture — 3 AZs, leader + ISR follower + observer; HW advances on ISR only; promotion via observer.ids" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+    <img src="docs/assets/architecture.svg" alt="Production topology — RF4: broker 1 leader in AZ-a, ISR followers in AZ-b and AZ-c, observer broker 4 in a remote AZ/DC; acks=all counts only the ISR" width="640">
+  </picture>
 </p>
 
 The observer runs the native follower fetch protocol and holds a byte-identical copy of the log, but gates at the ISR boundary keep it out — so it never slows `acks=all`, never counts toward `min.insync.replicas`, and can never be elected leader (not even unclean). Promotion and demotion are a one-line edit to a file, picked up live:
@@ -109,6 +115,13 @@ Both modes are supported with identical observer semantics, file format, and run
 Full hook matrix, hunk-by-hunk 4.x port analysis, and the KRaft probe that discovered the controller-side gap: [docs/multi-version.md](docs/multi-version.md).
 
 ## Failure playbook
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/failover-flow-dark.svg">
+    <img src="docs/assets/failover-flow.svg" alt="Failover path — AZ lost; if ISR is still at or above min.insync.replicas writes continue, otherwise writes fail-stop, the observer id is deleted, the observer joins the ISR in 10 s or less, clients continue; when the AZ returns the id is added back and the observer leaves the ISR" width="420">
+  </picture>
+</p>
 
 Every scenario below was executed on real clusters — the playbook indexes what was run, what happened, and where the raw output lives: [docs/scenario-playbook.md](docs/scenario-playbook.md).
 

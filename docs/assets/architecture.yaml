@@ -1,0 +1,44 @@
+# arcflow spec for docs/assets/architecture.svg (+ architecture-dark.svg).
+# Render (from ~/Code/arcflow, or any checkout of arcflow):
+#   uv run --with pyyaml python -m arcflow.cli render <repo>/docs/assets/architecture.yaml -o <repo>/docs/assets/architecture.svg
+#   uv run --with pyyaml python -m arcflow.cli render <repo>/docs/assets/architecture.yaml --theme aws-dark -o <repo>/docs/assets/architecture-dark.svg
+# Facts come from README.md ("Production-recommended topology") and docs/architecture.md
+# ("Topology guide"): RF4 = broker 1 leader @ AZ-a, broker 2 @ AZ-b, broker 3 @ AZ-c,
+# observer broker 4 in a remote AZ/DC; 3 controllers; min.insync.replicas=2.
+kind: architecture
+direction: LR
+theme: aws
+title: "Observer replicas · RF4 = 3 AZs + 1 remote observer"
+subtitle: "acks=all waits only for the ISR · the observer copies the log, is never counted, never elected"
+footer: "min.insync.replicas=2 · lose 1 AZ → writes continue · lose 2 AZs → promote the observer"
+# The flow colours are explained by the edge labels; the built-in legend text is Chinese-only, so it is off.
+legend: []
+
+groups:
+  - {id: clients, label: "Clients", kind: aws-generic}
+  - {id: aza, label: "AZ-a", kind: aws-az}
+  - {id: azb, label: "AZ-b", kind: aws-az}
+  - {id: azc, label: "AZ-c", kind: aws-az}
+  - {id: remote, label: "Remote AZ / DC", kind: aws-generic}
+
+nodes:
+  # layer pins the grid: clients | leader AZ | follower AZs + remote observer.
+  # Controllers carry no edges on purpose: a broker-controller line in every AZ crossed the
+  # replication fan-out; observer.ids also lives on the controllers (README, ZooKeeper vs KRaft).
+  - {id: prod, label: "Producers", sub: "acks=all", icon: "glyph:service", group: clients, layer: 0}
+  - {id: cons, label: "Consumers", icon: "glyph:worker", group: clients, layer: 0}
+  - {id: b1, label: "broker 1", sub: "leader", icon: "glyph:topic", group: aza, layer: 1}
+  - {id: c1, label: "controller 1", sub: "KRaft quorum", icon: "glyph:shield", group: aza, layer: 1}
+  - {id: c2, label: "controller 2", sub: "KRaft quorum", icon: "glyph:shield", group: azb, layer: 2}
+  - {id: b2, label: "broker 2", sub: "ISR follower", icon: "glyph:topic", group: azb, layer: 2}
+  - {id: c3, label: "controller 3", sub: "KRaft quorum", icon: "glyph:shield", group: azc, layer: 2}
+  - {id: b3, label: "broker 3", sub: "ISR follower", icon: "glyph:topic", group: azc, layer: 2}
+  - {id: b4, label: "broker 4", sub: "observer · never in ISR", icon: "glyph:topic", group: remote, layer: 2, pulse: true}
+
+edges:
+  - {from: prod, to: b1, flow: write, label: "produce"}
+  - {from: cons, to: b1, flow: read, label: "fetch"}
+  # Followers fetch from the leader; arrows show the direction the log travels.
+  - {from: b1, to: b2, flow: data, label: "counted"}
+  - {from: b1, to: b3, flow: data, label: "counted"}
+  - {from: b1, to: b4, flow: async, label: "not counted"}

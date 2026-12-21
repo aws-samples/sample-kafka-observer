@@ -1,0 +1,42 @@
+# arcflow spec for docs/assets/failover-flow.svg (+ failover-flow-dark.svg).
+# Render (from ~/Code/arcflow, or any checkout of arcflow):
+#   uv run --with pyyaml python -m arcflow.cli render <repo>/docs/assets/failover-flow.yaml -o <repo>/docs/assets/failover-flow.svg
+#   uv run --with pyyaml python -m arcflow.cli render <repo>/docs/assets/failover-flow.yaml --theme aws-dark -o <repo>/docs/assets/failover-flow-dark.svg
+# Facts come from README.md ("What you get", "Failure playbook") and docs/architecture.md
+# ("Topology guide", "Promotion & demotion"): promotion ≤10 s, demotion measured ≤10 s
+# (upper bound ≤20 s), zero restart, zero data movement, RPO = 0.
+kind: flowchart
+direction: TB
+theme: aws
+title: "Failover path · AZ loss → promote → demote"
+subtitle: "Production topology RF4, min.insync.replicas=2 · every step is a one-line file edit"
+footer: "Scenario A/B runbooks: docs/runbooks/ · auto-promotion is opt-in and off by default"
+# The flow colours are explained by the edge labels; the built-in legend text is Chinese-only, so it is off.
+legend: []
+
+groups:
+  - {id: prom, label: "Promotion", kind: aws-security-group}
+  - {id: dem, label: "Demotion", kind: aws-generic}
+
+nodes:
+  - {id: loss, label: "AZ lost", sub: "ISR members in that AZ stop", icon: "glyph:alert"}
+  - {id: q, label: "ISR ≥ minISR?", shape: diamond, icon: "glyph:decision"}
+  - {id: cont, label: "Writes continue", sub: "no promotion needed", icon: "glyph:action"}
+  - {id: stop, label: "Writes fail-stop", sub: "NOT_ENOUGH_REPLICAS", icon: "glyph:alert"}
+  - {id: promote, label: "Delete observer id", sub: "from observer.ids", icon: "glyph:file", group: prom}
+  - {id: join, label: "Observer joins ISR", sub: "native ISR expand · ≤10 s · zero restart", icon: "glyph:topic", pulse: true, group: prom}
+  - {id: resume, label: "Clients continue", sub: "writes resume · RPO = 0", icon: "glyph:users", group: prom}
+  - {id: back, label: "AZ returns", sub: "its brokers rejoin the ISR", icon: "glyph:clock", group: dem}
+  - {id: demote, label: "Add the id back", sub: "to observer.ids", icon: "glyph:file", group: dem}
+  - {id: shrink, label: "Observer leaves ISR", sub: "native shrink · measured ≤10 s", icon: "glyph:topic", group: dem}
+
+edges:
+  - {from: loss, to: q, flow: control}
+  - {from: q, to: cont, flow: aux, label: "yes (1 AZ)"}
+  - {from: q, to: stop, flow: error, label: "no (2 AZs)"}
+  - {from: stop, to: promote, flow: control}
+  - {from: promote, to: join, flow: control}
+  - {from: join, to: resume, flow: write}
+  - {from: resume, to: back, flow: control}
+  - {from: back, to: demote, flow: control}
+  - {from: demote, to: shrink, flow: control}

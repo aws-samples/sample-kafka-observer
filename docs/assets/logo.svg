@@ -1,5 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kafka Observer Replicas — one leader fanning out in parallel to two ISR followers inside the ISR boundary and one observer outside it, promotable in seconds">
   <title>sample-kafka-observer — a single leader replicates in parallel to 2 ISR followers and 1 observer outside the ISR</title>
+  <!-- Animation is CSS so that it can honour prefers-reduced-motion (SMIL cannot be switched off by CSS).
+       Every keyframe deviates from the element's base attributes only on the "from" side: a static
+       renderer (rsvg, PNG/app icons) and a reduced-motion reader both see the complete resting frame —
+       batches landed on their replicas, observer synced and outside the ISR. -->
+  <style>
+    .isr { animation: isr-hw 1.4s linear infinite; }
+    .ants { stroke-dasharray: 10 8; animation: ants 0.7s linear infinite; }
+    .batch { animation: 1.4s linear infinite backwards; }
+    .b1 { animation-name: batch1; }
+    .b2 { animation-name: batch2; }
+    .b3 { animation-name: batch3; }
+    .obs-ring { transform-origin: 408px 258px; animation: orbit 14s linear infinite, promote-ring 7s linear infinite; }
+    .obs-core { transform-origin: 408px 258px; animation: promote-core 7s linear infinite; }
+    /* ISR boundary pulses as each batch lands = the high-watermark advancing on ISR members */
+    @keyframes isr-hw { 0%, 80% { opacity: 0.42; } 94% { opacity: 0.66; } 100% { opacity: 0.44; } }
+    @keyframes ants { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+    /* One batch per replica, leaving the leader together and landing together: parallel fan-out */
+    @keyframes batch1 { from { transform: translate(40px, 30px); } to { transform: none; } }
+    @keyframes batch2 { from { transform: translate(40px, -30px); } to { transform: none; } }
+    @keyframes batch3 { from { transform: translate(-125px, 0); } to { transform: none; } }
+    @keyframes orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    /* Every 7 s the observer is promoted: its dashed ring closes and it turns ISR green */
+    @keyframes promote-ring {
+      0%, 74%, 100% { stroke: #bf5af2; stroke-dasharray: 14 10.9; }
+      80%, 90% { stroke: #30d158; stroke-dasharray: 245 0.1; }
+    }
+    @keyframes promote-core {
+      0%, 74%, 100% { fill: #bf5af2; transform: scale(1); }
+      80% { fill: #30d158; transform: scale(1.19); }
+      90% { fill: #30d158; transform: scale(1.115); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; }
+    }
+  </style>
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#1e2a3d"/>
@@ -10,12 +45,8 @@
   <rect width="512" height="512" rx="96" fill="url(#bg)"/>
 
   <!-- ISR boundary: an enclosure, not a path. Membership, not data flow.
-       acks=all waits for what is inside; HW = min(LEO of ISR); leaders come from inside.
-       It pulses as each replicated batch lands = the high-watermark advancing on ISR members. -->
-  <circle cx="200" cy="258" r="135" fill="rgba(48,209,88,0.05)" stroke="#30d158" stroke-width="8" opacity="0.42">
-    <animate attributeName="opacity" dur="1.4s" repeatCount="indefinite"
-             values="0.42;0.42;0.66;0.44" keyTimes="0;0.80;0.94;1"/>
-  </circle>
+       acks=all waits for what is inside; HW = min(LEO of ISR); leaders come from inside. -->
+  <circle class="isr" cx="200" cy="258" r="135" fill="rgba(48,209,88,0.05)" stroke="#30d158" stroke-width="8" opacity="0.42"/>
 
   <!-- Leader — the single source of truth, at the centre of the ISR -->
   <circle cx="200" cy="258" r="27" fill="#ff9900"/>
@@ -26,50 +57,22 @@
 
   <!-- Three independent replication paths, all radiating from the leader.
        No follower ever replicates from another follower. -->
-  <line x1="172" y1="237" x2="132" y2="207" stroke="#30d158" stroke-width="7"
-        stroke-linecap="round" stroke-dasharray="10 8" opacity="0.8">
-    <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.7s" repeatCount="indefinite"/>
-  </line>
-  <line x1="172" y1="279" x2="132" y2="309" stroke="#30d158" stroke-width="7"
-        stroke-linecap="round" stroke-dasharray="10 8" opacity="0.8">
-    <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.7s" repeatCount="indefinite"/>
-  </line>
+  <line class="ants" x1="172" y1="237" x2="132" y2="207" stroke="#30d158" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
+  <line class="ants" x1="172" y1="279" x2="132" y2="309" stroke="#30d158" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
   <!-- The observer's path crosses the ISR boundary: the log flows out, membership does not. -->
-  <line x1="235" y1="258" x2="360" y2="258" stroke="#bf5af2" stroke-width="7"
-        stroke-linecap="round" stroke-dasharray="10 8" opacity="0.8">
-    <animate attributeName="stroke-dashoffset" from="18" to="0" dur="0.7s" repeatCount="indefinite"/>
-  </line>
+  <line class="ants" x1="235" y1="258" x2="360" y2="258" stroke="#bf5af2" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
 
-  <!-- One batch per replica, leaving the leader together and landing together:
-       parallel fan-out. The observer's leg is longer because it sits in a remote AZ. -->
-  <circle r="8" fill="#d8f5df">
-    <animateMotion dur="1.4s" repeatCount="indefinite" path="M172,237 L132,207"/>
-  </circle>
-  <circle r="8" fill="#d8f5df">
-    <animateMotion dur="1.4s" repeatCount="indefinite" path="M172,279 L132,309"/>
-  </circle>
-  <circle r="8" fill="#e6d5ff">
-    <animateMotion dur="1.4s" repeatCount="indefinite" path="M235,258 L360,258"/>
-  </circle>
+  <!-- Batches, drawn at their landing point; the animation starts them at the leader.
+       The observer's leg is longer because it sits in a remote AZ. -->
+  <circle class="batch b1" cx="132" cy="207" r="8" fill="#d8f5df"/>
+  <circle class="batch b2" cx="132" cy="309" r="8" fill="#d8f5df"/>
+  <circle class="batch b3" cx="360" cy="258" r="8" fill="#e6d5ff"/>
 
   <!-- Observer boundary: dashed and orbiting = fully synced, but outside the ISR.
        On promotion it closes into a solid ring — now a full member. -->
-  <circle cx="408" cy="258" r="39" fill="none" stroke="#bf5af2" stroke-width="6"
-          stroke-dasharray="14 10.9" opacity="0.85">
-    <animateTransform attributeName="transform" type="rotate"
-                      from="0 408 258" to="360 408 258" dur="14s" repeatCount="indefinite"/>
-    <animate attributeName="stroke" dur="7s" repeatCount="indefinite"
-             values="#bf5af2;#bf5af2;#30d158;#30d158;#bf5af2" keyTimes="0;0.74;0.80;0.90;1"/>
-    <animate attributeName="stroke-dasharray" dur="7s" repeatCount="indefinite"
-             values="14 10.9;14 10.9;245 0.1;245 0.1;14 10.9" keyTimes="0;0.74;0.80;0.90;1"/>
-  </circle>
+  <circle class="obs-ring" cx="408" cy="258" r="39" fill="none" stroke="#bf5af2" stroke-width="6" stroke-dasharray="14 10.9" opacity="0.85"/>
 
-  <!-- The observer. Every 7s it flashes green: promote = delete its id from observer.ids,
+  <!-- The observer. Promote = delete its id from observer.ids,
        native ISR expansion pulls it in — 10 s, zero restart, zero data movement. -->
-  <circle cx="408" cy="258" r="26" fill="#bf5af2">
-    <animate attributeName="fill" dur="7s" repeatCount="indefinite"
-             values="#bf5af2;#bf5af2;#30d158;#30d158;#bf5af2" keyTimes="0;0.74;0.80;0.90;1"/>
-    <animate attributeName="r" dur="7s" repeatCount="indefinite"
-             values="26;26;31;29;26" keyTimes="0;0.74;0.80;0.90;1"/>
-  </circle>
+  <circle class="obs-core" cx="408" cy="258" r="26" fill="#bf5af2"/>
 </svg>

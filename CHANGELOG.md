@@ -9,7 +9,24 @@ the current design. Nothing before v1.0 carries API-stability guarantees.
 
 ## [Unreleased]
 
+### Changed
+
+- Project logo moved from `icon.svg` to `docs/assets/logo.svg`; its animation is now CSS and
+  stops under `prefers-reduced-motion` (the static frame is the resting state).
+- README (English and Chinese): anchor navigation in the header, a patch-size badge, and two new
+  arcflow diagrams with light/dark variants — `docs/assets/architecture.svg` (RF4 production
+  topology) and `docs/assets/failover-flow.svg` (AZ loss → promotion → demotion). Their specs
+  (`*.yaml`) sit next to the SVGs.
+- Every release entry below starts with a one-sentence summary.
+
+### Added
+
+- `.gitlab-ci.yml`: shellcheck over the shell scripts and a relative-link check of both READMEs,
+  each producing a JUnit report.
+
 ## [0.8.1] - 2026-12-19
+
+> Kafka 4.3.2 and 4.4.0 join the real-machine matrix, the 4.x KRaft build script works again, and every timing is stated the same way everywhere.
 
 ### Added
 
@@ -53,6 +70,8 @@ the current design. Nothing before v1.0 carries API-stability guarantees.
 - 0.8.0 entry below said "12 ZooKeeper + 7 KRaft" — the matrix has 13 ZooKeeper builds (20 total).
 
 ## [0.8.0] - 2026-07-23
+
+> Every Kafka minor line from 2.7 to 4.3 now has a matching patch, and all 20 builds were compiled and taken through all eight failure scenarios on real machines.
 
 ### Added
 
@@ -108,6 +127,8 @@ the current design. Nothing before v1.0 carries API-stability guarantees.
 
 ## [0.7.1] - 2026-07-21
 
+> A complete set of 17 animated diagrams, plus a plain answer to how long failover takes and whether promotion is automatic.
+
 Complete animated-SVG collection (17 diagrams, looping SMIL — GitHub renders
 them natively) plus the timing-and-automation analysis that answers the two
 most-asked questions: "what is the actual downtime?" and "is promotion
@@ -148,6 +169,8 @@ automatic or manual?".
 - One stale measurement reference in `evidence/v07_operability_evidence.md`.
 
 ## [0.7.0] - 2026-07-20
+
+> You can now see observers in JMX and the audit log, and optionally let a watchdog promote and demote them; replication behavior is unchanged.
 
 Operability layer: JMX metrics, structured audit log, and an opt-in
 auto-promotion watchdog — all verified end-to-end on a real patched KRaft
@@ -227,6 +250,8 @@ ability to observe and to automate). Raw evidence in
 
 ## [0.6.0] - 2026-07-20
 
+> Observers now work on Kafka 4.0 and 4.1, where KRaft is the only mode.
+
 Kafka 4.0 / 4.1 support (pure KRaft — ZooKeeper is removed upstream in 4.0),
 verified end-to-end on real EC2 clusters (Tokyo, 3 controller-only + 3 broker
 nodes). Raw evidence in `evidence/kafka40_port_evidence.md` and
@@ -285,6 +310,8 @@ nodes). Raw evidence in `evidence/kafka40_port_evidence.md` and
   default (off) on 4.0.0, where behavior is equivalent to 3.7.1.
 
 ## [0.5.0] - 2026-07-20
+
+> Observers now work in KRaft mode on Kafka 3.7.1, with the same jars serving both ZooKeeper and KRaft clusters.
 
 KRaft mode support for Kafka 3.7.1 — combined ZK+KRaft canonical patch: the
 same jar set now carries full observer capability in both modes. Full 8-item
@@ -352,6 +379,8 @@ controller-only topologies. Raw evidence in
   Follower demotion stays hot (~9 s), no restart.
 
 ## [0.3.0] - 2026-07-20
+
+> First public release: replicas that copy every message but never slow writes or become leader, promotable in seconds by editing one file.
 
 First public release: Observer/Learner replicas for Apache Kafka (ZooKeeper
 mode), verified end-to-end on real EC2 clusters (Tokyo, 3 brokers across 3 AZs,
